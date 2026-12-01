@@ -198,46 +198,242 @@ export interface DashboardResponse {
   latex_compiler_available: string;
 }
 
-export const SAMPLE_LATEX_RESUME = String.raw`\documentclass[letterpaper,11pt]{article}
+export const SAMPLE_LATEX_RESUME = String.raw`%-------------------------
+% Resume in Latex
+% Author : Jake Gutierrez
+% Based off of: https://github.com/sb2nov/resume
+% License : MIT
+%------------------------
+
+\documentclass[letterpaper,10pt]{article}
+
+\usepackage{latexsym}
 \usepackage[empty]{fullpage}
 \usepackage{titlesec}
+\usepackage{marvosym}
+\usepackage[usenames,dvipsnames]{color}
+\usepackage{verbatim}
+\usepackage{enumitem}
 \usepackage[hidelinks]{hyperref}
-\newcommand{\resumeItem}[1]{\item\small{#1 \vspace{-2pt}}}
-\newcommand{\resumeSubheading}[4]{\item \textbf{#1} \hfill #2 \\ \textit{#3} \hfill #4}
+\usepackage{fancyhdr}
+\usepackage[english]{babel}
+\usepackage{tabularx}
+\input{glyphtounicode}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\addtolength{\oddsidemargin}{-0.5in}
+\addtolength{\evensidemargin}{-0.5in}
+\addtolength{\textwidth}{1in}
+\addtolength{\topmargin}{-.5in}
+\addtolength{\textheight}{1.0in}
+
+\urlstyle{same}
+\raggedbottom
+\raggedright
+\setlength{\tabcolsep}{0in}
+
+\titleformat{\section}{
+  \vspace{-4pt}\scshape\raggedright\large
+}{}{0em}{}[\color{black}\titlerule \vspace{-5pt}]
+
+\pdfgentounicode=1
+
+\newcommand{\resumeItem}[1]{
+  \item\small{
+    #1
+  }
+}
+
+\newcommand{\resumeSubheading}[4]{
+  \item
+  \begin{tabular*}{0.97\textwidth}[t]
+    {l@{\extracolsep{\fill}}r}
+    \textbf{#1} & #2 \\
+    \textit{\small#3} & \textit{\small #4} \\
+  \end{tabular*}\vspace{-5pt}
+}
+
+\newcommand{\resumeProjectHeading}[2]{
+  \item
+  \begin{tabular*}{0.97\textwidth}[t]
+    {l@{\extracolsep{\fill}}r}
+    \small #1 & \small #2 \\
+  \end{tabular*}\vspace{-4pt}
+}
+
+\newcommand{\resumeSubHeadingListStart}{
+  \begin{itemize}[
+    leftmargin=0.15in,
+    label={},
+    itemsep=3pt,
+    topsep=2pt,
+    parsep=0pt,
+    partopsep=0pt
+  ]
+}
+
+\newcommand{\resumeSubHeadingListEnd}{
+  \end{itemize}
+}
+
+\newcommand{\resumeItemListStart}{
+  \begin{itemize}[
+    leftmargin=0.22in,
+    label=\textendash,
+    itemsep=1pt,
+    topsep=2pt,
+    parsep=0pt,
+    partopsep=0pt
+  ]
+}
+
+\newcommand{\resumeItemListEnd}{
+  \end{itemize}\vspace{-3pt}
+}
 
 \begin{document}
+
+%----------HEADING----------
 \begin{center}
-    \textbf{\Huge \scshape Padmapiyush Pathak} \\ \vspace{2pt}
-    \small 9532683568 $|$ \href{mailto:thepadmapiyush@gmail.com}{thepadmapiyush@gmail.com} $|$
-    \href{https://linkedin.com/in/padmapiyush}{linkedin.com/in/padmapiyush} $|$
-    \href{https://github.com/padmapiyush}{github.com/padmapiyush}
+    \textbf{\Huge \scshape Padmapiyush Pathak} \\ \vspace{1pt}
+    \small +91 9532683568 $|$ 
+    \href{mailto:thepadmapiyush@gmail.com}{\underline{thepadmapiyush@gmail.com}} $|$ 
+    \faLinkedin\ \href{https://linkedin.com/in/padmapiyush}{\underline{linkedin.com/in/padmapiyush}} $|$
+    \faGithub\ \href{https://github.com/padmapiyush}{\underline{github.com/padmapiyush}}
 \end{center}
 
+%-----------SUMMARY-----------
 \section{Professional Summary}
-Data Analyst with experience turning raw data into Power BI dashboards, SQL models, and automated reporting workflows.
+ \small{Data Engineering Analyst with 2+ years of experience in enterprise data systems, SQL database operations, ETL workflows, data integration, and technical problem-solving. Hands-on experience with Microsoft SQL Server, Oracle, MySQL, PostgreSQL, Python, and Power Query. Skilled in SQL query optimization, data validation, troubleshooting data discrepancies, automating data workflows, and improving system reliability. Experienced in supporting enterprise business processes and collaborating with cross-functional technical teams to deliver effective solutions.}
 
-\section{Experience}
-\begin{itemize}
-\resumeSubheading{Data Analyst}{June 2025 -- Present}{IDEMIA Public Security}{Noida, India}
-\begin{itemize}
-\resumeItem{Designed and published over 20 Power BI dashboards, enhancing KPI visibility for multiple stakeholders.}
-\resumeItem{Automated reporting workflows using SQL and Python, reducing manual effort by approximately 95\%.}
-\resumeItem{Worked on Azure Data Factory and Databricks PySpark pipelines processing 10M+ daily records.}
-\end{itemize}
-\resumeSubheading{Data Analyst}{June 2024 -- May 2025}{IDEMIA}{Noida, India}
-\begin{itemize}
-\resumeItem{Created 7+ interactive dashboards in Power BI and Tableau, reducing manual reporting efforts by 40\%.}
-\resumeItem{Led A/B testing initiatives optimizing vendor selection, achieving 12\% cost reduction and 8\% faster delivery timelines.}
-\end{itemize}
-\end{itemize}
-
+%-----------PROGRAMMING SKILLS-----------
 \section{Technical Skills}
-SQL, Python, PySpark, Power BI, DAX, Tableau, Azure Data Factory, Databricks, SQL Server, Excel, ETL/ELT, A/B Testing
 
-\section{Education}
-\begin{itemize}
-\resumeSubheading{Galgotias College of Engineering and Technology}{2022 -- 2025}{Master of Computer Applications (MCA)}{Greater Noida}
+\begin{itemize}[leftmargin=0.15in, label={}]
+\small{\item{
+
+\textbf{Databases \& SQL:}
+Microsoft SQL Server, Oracle, MySQL, PostgreSQL, SQL Queries, Joins, Stored Procedures, Query Optimization \\
+
+\textbf{ETL \& Data Integration:}
+ETL Workflows, Batch Processing, Data Extraction, Data Transformation, Data Loading, Power Query, Data Validation \\
+
+\textbf{Application Support \& Troubleshooting:}
+ERP Support, Enterprise Application Support, Technical Troubleshooting, Root Cause Analysis, Incident Investigation, Issue Resolution, Data Reconciliation \\
+
+\textbf{Web \& Application Technologies:}
+Apache, Apache Tomcat, Java \\
+
+\textbf{Programming \& Automation:}
+Python, SQL, VBA, Pandas, NumPy, Power Automate, Excel VBA \\
+
+\textbf{Enterprise Tools \& Documentation:}
+Microsoft Power Platform, SharePoint, Microsoft Teams, Power BI Service, Technical Documentation, Stakeholder Coordination
+
+}}
 \end{itemize}
+
+%-----------EXPERIENCE-----------
+\section{Experience}
+\resumeSubHeadingListStart
+
+\resumeSubheading
+{Data Engineering Analyst}{June 2024 -- Present}
+{IDEMIA Public Security}{Noida, India}
+\resumeItemListStart
+
+\resumeItem{Developed and maintained SQL-based data integration and ETL workflows across Microsoft SQL Server, Oracle, MySQL, and PostgreSQL.}
+
+\resumeItem{Independently investigated and resolved ETL failures, data refresh issues, and scheduled batch-processing problems to maintain data availability and reporting continuity.}
+
+\resumeItem{Performed database troubleshooting using SQL queries, joins, and stored procedures to investigate data discrepancies and identify underlying issues.}
+
+\resumeItem{Conducted root cause analysis and implemented corrective actions for data processing and transformation issues.}
+
+\resumeItem{Developed Python and Power Query automation for recurring data extraction, transformation, and validation processes, reducing manual effort by approximately 95\%.}
+
+\resumeItem{Implemented data validation and quality checks to identify inconsistencies and improve data reliability.}
+
+\resumeItem{Supported enterprise procurement and contract management applications through data investigation, process troubleshooting, and automation.}
+
+\resumeItem{Coordinated with technical teams and business stakeholders to investigate escalated issues, communicate progress, and facilitate timely resolution.}
+\resumeItemListEnd
+
+\resumeSubheading
+{Data Analyst Apprentice}{Jan 2024 -- May 2024}
+{IDEMIA}{Noida, India}
+\resumeItemListStart
+
+\resumeItem{Maintained project tracking repositories, reporting templates, and governance documentation supporting PMO operations.}
+
+\resumeItem{Built automated Excel dashboards and reporting trackers using VBA and formulas to monitor project progress and delivery metrics.}
+
+\resumeItem{Supported project reviews through data collection, KPI reporting, and documentation management.}
+
+\resumeItem{Collaborated with stakeholders to improve reporting consistency and project documentation quality.}
+
+\resumeItemListEnd
+
+\resumeSubHeadingListEnd
+
+%-----------PROJECTS-----------
+\section{Projects}
+\resumeSubHeadingListStart
+
+  \resumeProjectHeading
+    {\textbf{Enterprise Portfolio Data Integration \& Monitoring} \textbar{}
+    \emph{SQL, Power Query, Power BI, DAX}}{}
+
+  \resumeItemListStart
+    \resumeItem{Developed an enterprise data integration solution consolidating project schedules, risks, resource allocation, and milestone data across 7--8 active projects.}
+    \resumeItem{Designed and automated ETL workflows using Power Query to extract, transform, and validate data from multiple sources, improving reporting efficiency by 60\%.}
+    \resumeItem{Implemented data validation checks and KPI monitoring to identify data inconsistencies, investigate discrepancies, and improve data reliability.}
+    \resumeItem{Optimized data transformation and reporting workflows to provide consistent, centralized information for enterprise procurement operations.}
+  \resumeItemListEnd
+
+  \resumeProjectHeading
+    {\textbf{Automated Procurement Risk Engine \& Supplier Analytics} \textbar{}
+    \emph{Python, SQL Server, Pandas, Scikit-Learn, Power Automate}}{}
+
+  \resumeItemListStart
+    \resumeItem{Developed a Python-based machine learning classification model to evaluate supplier risk using delivery variance, financial indicators, and contract compliance data.}
+    \resumeItem{Developed and optimized SQL Server stored procedures for automated data extraction, cleansing, validation, and feature engineering.}
+    \resumeItem{Implemented automated data processing and exception alerts using Power Automate and Microsoft Teams to identify suppliers breaching predefined risk thresholds.}
+    \resumeItem{Built a supplier monitoring solution with exception reporting, root cause analysis, and trend analysis to support risk investigation and operational decision-making.}
+  \resumeItemListEnd
+
+\resumeSubHeadingListEnd
+
+%-----------EDUCATION-----------
+\section{Education}
+\resumeSubHeadingListStart
+
+\resumeSubheading
+{Galgotias College of Engineering and Technology}{Greater Noida, India}
+{Master of Computer Applications (MCA)}{Oct 2022 -- Jun 2025}
+\vspace{4pt}
+\resumeSubheading
+{Integral University}{Lucknow, India}
+{Bachelor of Computer Applications (BCA)}{2019 -- 2022}
+
+\resumeSubHeadingListEnd
+
+%-----------------ACHIEVEMENTS-------------------
+\section{Achievements}
+\resumeSubHeadingListStart
+\resumeItemListStart
+  \resumeItem{Google Certified - Data Analyst Professional}
+  \resumeItem{Snowflake Certified - Data Engineer Professional}
+  \resumeItem{Star Employee Award - IDEMIA (Recognized for exceptional data validation and attention to detail)}
+  \resumeItem{Spot Employee Award - IDEMIA (Awarded for operational excellence and cross-functional workflow optimization)}
+\resumeItemListEnd
+\resumeSubHeadingListEnd
+
 \end{document}`;
 
 export const SAMPLE_JD_TEXT = `Job Title: Senior Data & Analytics Engineer

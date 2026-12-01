@@ -47,6 +47,11 @@ export function ResultsStage({
   const [pdfVersionBust, setPdfVersionBust] = React.useState<number>(Date.now());
   const [livePdfUrl, setLivePdfUrl] = React.useState<string>(result.pdf_download_url);
   const [liveTexUrl, setLiveTexUrl] = React.useState<string>(result.latex_download_url);
+  const [customFileName, setCustomFileName] = React.useState<string>(() => {
+    const candidate = (result.parsed_resume_after?.personal_info?.name || "Resume").replace(/\s+/g, "_");
+    const role = (result.jd_analysis?.job_title || `v${result.version_number}`).replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "");
+    return `${candidate}_${role}`;
+  });
   const [isCompiling, setIsCompiling] = React.useState(false);
   const [isRecalculating, setIsRecalculating] = React.useState(false);
   const [compileError, setCompileError] = React.useState<string | null>(null);
@@ -58,6 +63,9 @@ export function ResultsStage({
     setAtsAfter(result.ats_after);
     setLivePdfUrl(result.pdf_download_url);
     setLiveTexUrl(result.latex_download_url);
+    const candidate = (result.parsed_resume_after?.personal_info?.name || "Resume").replace(/\s+/g, "_");
+    const role = (result.jd_analysis?.job_title || `v${result.version_number}`).replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "");
+    setCustomFileName(`${candidate}_${role}`);
     setPdfVersionBust(Date.now());
     fetchProjectVersions(result.project_id)
       .then(setVersions)
@@ -114,6 +122,12 @@ export function ResultsStage({
   const resolvedTex = getDownloadUrl(liveTexUrl);
   const pdfUrl = resolvedPdf.startsWith("blob:") ? resolvedPdf : `${resolvedPdf}?t=${pdfVersionBust}`;
   const texUrl = resolvedTex.startsWith("blob:") ? resolvedTex : `${resolvedTex}?t=${pdfVersionBust}`;
+  const safeBaseName =
+    customFileName
+      .trim()
+      .replace(/\.(pdf|tex)$/i, "")
+      .replace(/[^a-zA-Z0-9_\-\s]/g, "_")
+      .replace(/\s+/g, "_") || `ResumeForge_v${result.version_number}`;
   const scoreDelta = (atsAfter.jd_alignment_score - result.ats_before.jd_alignment_score).toFixed(1);
 
   return (
@@ -150,13 +164,29 @@ export function ResultsStage({
             <RefreshCw className={`h-3.5 w-3.5 ${isRecalculating ? "animate-spin" : ""}`} />
             <span>Recalculate Scores</span>
           </Button>
-          <a href={texUrl} download={`ResumeForge_v${result.version_number}.tex`}>
+          <div className="flex items-center rounded-md border border-border bg-card px-2.5 h-8 focus-within:ring-1 focus-within:ring-accent">
+            <span className="text-[11px] font-mono text-muted-foreground mr-1.5 select-none">
+              File:
+            </span>
+            <input
+              type="text"
+              value={customFileName}
+              onChange={(e) => setCustomFileName(e.target.value)}
+              placeholder={`ResumeForge_v${result.version_number}`}
+              aria-label="Resume download filename"
+              className="w-40 sm:w-48 bg-transparent text-xs font-mono text-foreground placeholder:text-muted-foreground focus:outline-none"
+            />
+            <span className="text-[10px] font-mono text-muted-foreground ml-1 select-none">
+              .pdf/.tex
+            </span>
+          </div>
+          <a href={texUrl} download={`${safeBaseName}.tex`}>
             <Button variant="outline" size="sm" className="gap-1.5 text-xs">
               <Code2 className="h-3.5 w-3.5" />
               <span>Download .tex</span>
             </Button>
           </a>
-          <a href={pdfUrl} download={`ResumeForge_v${result.version_number}.pdf`}>
+          <a href={pdfUrl} download={`${safeBaseName}.pdf`}>
             <Button variant="default" size="sm" className="gap-1.5 text-xs font-semibold">
               <Download className="h-3.5 w-3.5 text-accent" />
               <span>Download Optimized PDF</span>
