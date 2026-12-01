@@ -13,6 +13,7 @@
     "canvas-confetti": "^1.9.4",
     "cors": "^2.8.5",
     "framer-motion": "^14.2.0",
+    "jspdf": "^4.2.1",
     "lucide-react": "^1.57.0",
     "next": "^13.5.4",
     "react": "^18.2.0",

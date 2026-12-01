@@ -16,7 +16,7 @@ import { Card } from "../ui/Card";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { DashboardResponse } from "../../lib/resumeforge/types";
-import { getDownloadUrl } from "../../lib/resumeforge/api";
+import { getDownloadUrl, fetchVersionDetails } from "../../lib/resumeforge/api";
 
 interface DashboardViewProps {
   dashboard: DashboardResponse | null;
@@ -74,21 +74,25 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* Backend Connection Notice */}
-      {!backendOnline && !loading && (
-        <div className="p-4 rounded-lg border border-amber-500/40 bg-amber-500/10 text-xs flex items-start gap-3">
-          <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <div className="font-semibold text-foreground">
-              FastAPI Backend Offline (http://localhost:8000)
-            </div>
-            <p className="text-muted-foreground">
-              Start the Python FastAPI backend to run live JD analysis, ATS scoring, LaTeX-to-PDF compilation, and version persistence:
-            </p>
-            <code className="block bg-card px-2.5 py-1.5 rounded border border-border font-mono text-[11px] text-foreground">
-              cd resumeforge-backend &amp;&amp; .venv/bin/uvicorn app.main:app --reload --port 8000
-            </code>
+      {/* Execution Mode Status (Production Browser-Native vs FastAPI Backend) */}
+      {!loading && (
+        <div className="px-4 py-2.5 rounded-lg border border-border bg-secondary/30 text-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+            <span className="text-foreground font-medium">
+              {backendOnline
+                ? "FastAPI + XeLaTeX Backend Connected"
+                : "Production Browser-Native Engine Active"}
+            </span>
+            <span className="hidden sm:inline text-muted-foreground">
+              — {backendOnline
+                ? "Server-side AI, SQLite persistence, and LaTeX compilation ready."
+                : "Running deterministic ATS scoring, LaTeX optimization, and instant PDF generation locally in your browser."}
+            </span>
           </div>
+          <Badge variant="outline" className="text-[10px] font-mono shrink-0">
+            {backendOnline ? "API Mode" : "Static Prod Ready"}
+          </Badge>
         </div>
       )}
 
@@ -304,26 +308,44 @@ export function DashboardView({
                     >
                       Inspect
                     </Button>
-                    <a
-                      href={getDownloadUrl(`/api/resume/${ver.version_id}/download/pdf`)}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      className="h-7 w-7"
                       title="Download PDF"
+                      onClick={async () => {
+                        if (backendOnline) {
+                          window.open(getDownloadUrl(`/api/resume/${ver.version_id}/download/pdf`), "_blank");
+                          return;
+                        }
+                        const det = await fetchVersionDetails(ver.version_id);
+                        const a = document.createElement("a");
+                        a.href = det.pdf_download_url;
+                        a.download = `ResumeForge_v${ver.version_number}.pdf`;
+                        a.click();
+                      }}
                     >
-                      <Button size="icon" variant="outline" className="h-7 w-7">
-                        <Download className="h-3.5 w-3.5 text-accent" />
-                      </Button>
-                    </a>
-                    <a
-                      href={getDownloadUrl(`/api/resume/${ver.version_id}/download/latex`)}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      <Download className="h-3.5 w-3.5 text-accent" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      className="h-7 w-7"
                       title="Download .tex"
+                      onClick={async () => {
+                        if (backendOnline) {
+                          window.open(getDownloadUrl(`/api/resume/${ver.version_id}/download/latex`), "_blank");
+                          return;
+                        }
+                        const det = await fetchVersionDetails(ver.version_id);
+                        const a = document.createElement("a");
+                        a.href = det.latex_download_url;
+                        a.download = `ResumeForge_v${ver.version_number}.tex`;
+                        a.click();
+                      }}
                     >
-                      <Button size="icon" variant="outline" className="h-7 w-7">
-                        <Code2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </a>
+                      <Code2 className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
                 </div>
               ))}

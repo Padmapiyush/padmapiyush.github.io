@@ -45,6 +45,8 @@ export function ResultsStage({
   const [pdfValidation, setPdfValidation] = React.useState<PDFValidationReport>(result.pdf_validation);
   const [atsAfter, setAtsAfter] = React.useState<ATSEvaluationResult>(result.ats_after);
   const [pdfVersionBust, setPdfVersionBust] = React.useState<number>(Date.now());
+  const [livePdfUrl, setLivePdfUrl] = React.useState<string>(result.pdf_download_url);
+  const [liveTexUrl, setLiveTexUrl] = React.useState<string>(result.latex_download_url);
   const [isCompiling, setIsCompiling] = React.useState(false);
   const [isRecalculating, setIsRecalculating] = React.useState(false);
   const [compileError, setCompileError] = React.useState<string | null>(null);
@@ -54,6 +56,8 @@ export function ResultsStage({
     setEditableLatex(result.optimized_latex);
     setPdfValidation(result.pdf_validation);
     setAtsAfter(result.ats_after);
+    setLivePdfUrl(result.pdf_download_url);
+    setLiveTexUrl(result.latex_download_url);
     setPdfVersionBust(Date.now());
     fetchProjectVersions(result.project_id)
       .then(setVersions)
@@ -80,6 +84,10 @@ export function ResultsStage({
         latex_source: editableLatex,
       });
       setAtsAfter(newAts);
+      if (res.pdf_download_url.startsWith("blob:")) {
+        setLivePdfUrl(res.pdf_download_url);
+        setLiveTexUrl(res.latex_download_url);
+      }
     } catch (err: any) {
       setCompileError(err.message || "Compilation error.");
     } finally {
@@ -102,8 +110,10 @@ export function ResultsStage({
     }
   };
 
-  const pdfUrl = `${getDownloadUrl(result.pdf_download_url)}?t=${pdfVersionBust}`;
-  const texUrl = `${getDownloadUrl(result.latex_download_url)}?t=${pdfVersionBust}`;
+  const resolvedPdf = getDownloadUrl(livePdfUrl);
+  const resolvedTex = getDownloadUrl(liveTexUrl);
+  const pdfUrl = resolvedPdf.startsWith("blob:") ? resolvedPdf : `${resolvedPdf}?t=${pdfVersionBust}`;
+  const texUrl = resolvedTex.startsWith("blob:") ? resolvedTex : `${resolvedTex}?t=${pdfVersionBust}`;
   const scoreDelta = (atsAfter.jd_alignment_score - result.ats_before.jd_alignment_score).toFixed(1);
 
   return (

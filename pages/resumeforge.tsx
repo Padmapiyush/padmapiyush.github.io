@@ -56,7 +56,7 @@ export default function ResumeForgePage() {
     try {
       const data = await fetchDashboard();
       setDashboard(data);
-      setBackendOnline(true);
+      setBackendOnline(data.execution_mode === "backend");
     } catch {
       setBackendOnline(false);
     } finally {
