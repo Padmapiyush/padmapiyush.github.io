@@ -11,6 +11,7 @@ import {
   Download,
   Mail,
   Trophy,
+  FileCode2,
 } from "lucide-react";
 import { GithubIcon, LinkedinIcon } from "./Icons";
 import { Button } from "./ui/Button";
@@ -37,6 +38,7 @@ export function MobileNavbar({
     { id: "awards", label: "Honors & Proof", icon: Trophy },
     { id: "skills", label: "Skills", icon: Cpu },
     { id: "education", label: "Education & Certs", icon: GraduationCap },
+    { id: "resume-creation", label: "Resume Creation", icon: FileCode2 },
     { id: "arcade", label: "Arcade", icon: Gamepad2 },
   ];
 

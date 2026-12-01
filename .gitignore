@@ -32,3 +32,11 @@ yarn-error.log*
 
 # vercel
 .vercel
+
+# ResumeForge Python backend
+resumeforge-backend/.venv/
+resumeforge-backend/data/
+resumeforge-backend/.pytest_cache/
+resumeforge-backend/.env
+**/__pycache__/
+*.pyc
