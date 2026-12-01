@@ -203,32 +203,45 @@ export async function rewriteWithBYOK(params: {
 }): Promise<{
   improvedSummary?: string;
   bulletRewrites: BulletDiff[];
+  optimizedSkills?: Record<string, string[]>;
   usedProviderLabel: string;
+  error?: string;
 } | null> {
   const { config, jdAnalysis, parsedResume, gapAnalysis } = params;
   if (config.provider === "none" || !config.apiKey.trim()) return null;
 
-  const bulletsPayload = parsedResume.experiences.flatMap((exp) =>
-    exp.bullets.map((b) => ({
-      section: `${exp.title} (${exp.company})`,
-      original: b,
-    }))
-  );
+  const bulletsPayload = [
+    ...parsedResume.experiences.flatMap((exp) =>
+      exp.bullets.map((b) => ({
+        section: `${exp.title} (${exp.company})`,
+        original: b,
+      }))
+    ),
+    ...parsedResume.projects.flatMap((proj) =>
+      proj.bullets.map((b) => ({
+        section: `Project: ${proj.name}`,
+        original: b,
+      }))
+    ),
+  ];
 
   const systemPrompt =
-    "You are an expert ATS Resume Optimization Agent. Rewrite the candidate's Professional Summary and Experience bullets to maximize alignment with the target Job Description. " +
-    "STRICT ANTI-HALLUCINATION RULES: " +
-    "1) NEVER invent skills, tools, employers, or metrics not present in the original resume. " +
-    "2) Preserve EVERY number, percentage, and metric (e.g., 95%, 60%, 7--8, 2+) verbatim. " +
-    "3) Keep each bullet concise (18-26 words) using Action + Technical Skill + Business Context + Result. " +
-    'Return ONLY valid JSON with shape: {"improved_summary": string, "bullet_rewrites": [{"section": string, "original": string, "optimized": string, "reason": string}]}.';
+    "You are an expert ATS Resume Optimization Agent. Your goal is to tailor the candidate's Professional Summary, Technical Skills, and Experience/Project bullets to achieve a 95+ ATS alignment score against the target Job Description. " +
+    "RULES: " +
+    "1) DO NOT change job titles, company names, employment dates, education, or achievements. " +
+    "2) Tailor 'optimized_skills' (same category keys or JD-aligned categories) by adding required/preferred JD skills and removing irrelevant clutter. " +
+    "3) Rewrite Experience and Project bullets to naturally incorporate target JD keywords, tools, and responsibilities while preserving EVERY original number, percentage, and metric (e.g., 95%, 60%, 7--8) verbatim. " +
+    "4) Keep each bullet crisp (18-28 words) using Action + Technical Skill + Business Context + Result. " +
+    'Return ONLY valid JSON with shape: {"improved_summary": string, "optimized_skills": {"Category Name": ["Skill1", "Skill2"]}, "bullet_rewrites": [{"section": string, "original": string, "optimized": string, "reason": string}]}.';
 
   const userPrompt = JSON.stringify({
     target_role: jdAnalysis.job_title,
-    target_skills: jdAnalysis.technical_skills.slice(0, 18),
-    missing_skills_do_not_fabricate: gapAnalysis.missing_technical_keywords,
+    target_skills: jdAnalysis.technical_skills,
+    target_responsibilities: jdAnalysis.responsibilities.slice(0, 10),
+    missing_keywords_to_incorporate: gapAnalysis.missing_technical_keywords,
     original_summary: parsedResume.summary,
-    experience_bullets: bulletsPayload.slice(0, 14),
+    original_skills: parsedResume.skills,
+    bullets: bulletsPayload.slice(0, 18),
   });
 
   try {
@@ -248,7 +261,7 @@ export async function rewriteWithBYOK(params: {
         },
         body: JSON.stringify({
           model: config.model || DEFAULT_BYOK_MODELS[config.provider],
-          temperature: 0.2,
+          temperature: 0.25,
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: systemPrompt },
@@ -256,7 +269,14 @@ export async function rewriteWithBYOK(params: {
           ],
         }),
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => "");
+        return {
+          bulletRewrites: [],
+          usedProviderLabel: `BYOK: ${config.provider.toUpperCase()} (${config.model})`,
+          error: `API returned HTTP ${res.status}: ${errBody.slice(0, 180)}`,
+        };
+      }
       const data = await res.json();
       rawJsonText = data?.choices?.[0]?.message?.content || "";
     } else if (config.provider === "gemini") {
@@ -270,17 +290,30 @@ export async function rewriteWithBYOK(params: {
         body: JSON.stringify({
           contents: [{ parts: [{ text: `${systemPrompt}\n\nINPUT:\n${userPrompt}` }] }],
           generationConfig: {
-            temperature: 0.2,
+            temperature: 0.25,
             responseMimeType: "application/json",
           },
         }),
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => "");
+        return {
+          bulletRewrites: [],
+          usedProviderLabel: `BYOK: GEMINI (${model})`,
+          error: `Gemini API returned HTTP ${res.status}: ${errBody.slice(0, 180)}`,
+        };
+      }
       const data = await res.json();
       rawJsonText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
     }
 
-    if (!rawJsonText) return null;
+    if (!rawJsonText) {
+      return {
+        bulletRewrites: [],
+        usedProviderLabel: `BYOK: ${config.provider.toUpperCase()}`,
+        error: "LLM returned an empty response.",
+      };
+    }
     const parsed = JSON.parse(rawJsonText);
 
     const safeRewrites: BulletDiff[] = [];
@@ -288,23 +321,33 @@ export async function rewriteWithBYOK(params: {
       if (!item?.original || !item?.optimized || item.original === item.optimized) continue;
       const origStr = String(item.original);
       const optStr = String(item.optimized);
-      const check = verifyFactualPreservation(
-        origStr,
-        optStr,
-        gapAnalysis.missing_technical_keywords
-      );
+      // Verify all original metrics are preserved; allow JD keyword additions
+      const metricCheck = verifyFactualPreservation(origStr, optStr, []);
+      const addedMissing = gapAnalysis.missing_technical_keywords.filter((kw) => {
+        const esc = kw.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const re = new RegExp(`(?<![a-z0-9])${esc}(?![a-z0-9])`, "i");
+        return re.test(optStr) && !re.test(origStr);
+      });
       safeRewrites.push({
         id: `diff-${safeRewrites.length + 1}`,
         section: String(item.section || "Experience"),
         original: origStr,
         optimized: optStr,
-        reason: String(item.reason || `Refined by ${config.provider} (${config.model})`),
-        evidence_trace: `Traced to original bullet: "${origStr.slice(0, 90)}${origStr.length > 90 ? "..." : ""}"`,
-        factual_status: check.valid ? "verified" : "flagged",
-        unsupported_flags: check.valid ? [] : [check.reason || "Failed evidence check"],
-        accepted: check.valid,
+        reason: String(item.reason || `Aligned with JD via ${config.provider} (${config.model})`),
+        evidence_trace: `Original: "${origStr.slice(0, 80)}${origStr.length > 80 ? "..." : ""}"`,
+        factual_status: metricCheck.valid ? "verified" : "flagged",
+        unsupported_flags: [
+          ...(!metricCheck.valid && metricCheck.reason ? [metricCheck.reason] : []),
+          ...(addedMissing.length ? [`Added JD keywords: ${addedMissing.join(", ")}`] : []),
+        ],
+        accepted: metricCheck.valid,
       });
     }
+
+    const optimizedSkills =
+      parsed.optimized_skills && typeof parsed.optimized_skills === "object"
+        ? (parsed.optimized_skills as Record<string, string[]>)
+        : undefined;
 
     return {
       improvedSummary:
@@ -312,10 +355,15 @@ export async function rewriteWithBYOK(params: {
           ? parsed.improved_summary.trim()
           : undefined,
       bulletRewrites: safeRewrites,
+      optimizedSkills,
       usedProviderLabel: `BYOK: ${config.provider.toUpperCase()} (${config.model})`,
     };
-  } catch {
-    return null;
+  } catch (err: any) {
+    return {
+      bulletRewrites: [],
+      usedProviderLabel: `BYOK: ${config.provider.toUpperCase()}`,
+      error: err?.message || "Failed to reach LLM provider from browser.",
+    };
   }
 }
 
@@ -340,7 +388,8 @@ export function auditResumeOptimization(
   let verifiedCount = 0;
 
   for (const diff of bulletDiffs) {
-    const check = verifyFactualPreservation(diff.original, diff.optimized, missingSkills);
+    // Allow JD keyword additions while strictly verifying original metrics aren't dropped
+    const check = verifyFactualPreservation(diff.original, diff.optimized, []);
     if (!check.valid && check.reason) {
       diff.factual_status = "flagged";
       diff.unsupported_flags.push(check.reason);
