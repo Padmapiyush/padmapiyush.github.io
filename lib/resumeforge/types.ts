@@ -107,6 +107,9 @@ export interface CategoryScore {
 export interface ATSEvaluationResult {
   jd_alignment_score: number;
   ats_compatibility_score: number;
+  technical_skills_match: number;
+  experience_relevance: number;
+  mandatory_qualification_coverage: number;
   interpretation: string;
   scoring_confidence: string;
   category_breakdown: CategoryScore[];
@@ -115,10 +118,31 @@ export interface ATSEvaluationResult {
 }
 
 export interface BulletDiff {
+  id: string;
   section: string;
   original: string;
   optimized: string;
   reason: string;
+  evidence_trace: string;
+  factual_status: "verified" | "flagged";
+  unsupported_flags: string[];
+  accepted: boolean;
+}
+
+export interface AgentActivityRecord {
+  agent_name: string;
+  status: "completed" | "failed" | "skipped";
+  duration_ms: number;
+  summary: string;
+  error?: string | null;
+}
+
+export interface FactualAuditResult {
+  passed: boolean;
+  verified_bullets_count: number;
+  flagged_unsupported_claims: string[];
+  dropped_metrics: string[];
+  notes: string[];
 }
 
 export interface LatexValidationResult {
@@ -130,12 +154,14 @@ export interface LatexValidationResult {
 
 export interface PDFValidationReport {
   compiled: boolean;
+  is_genuine_latex_compile: boolean;
   compiler_used: string;
   page_count: number;
   extracted_char_count: number;
   text_integrity_passed: boolean;
   missing_expected_terms: string[];
   ats_parsing_warnings: string[];
+  template_limitations: string[];
   compiler_logs: string;
   error_message?: string | null;
 }
@@ -152,10 +178,14 @@ export interface OptimizeResumeResponse {
   ats_after: ATSEvaluationResult;
   optimized_latex: string;
   original_latex: string;
+  original_summary: string;
   improved_summary: string;
   bullet_diffs: BulletDiff[];
+  keyword_improvements: string[];
   reorganized_skills: Record<string, string[]>;
   modification_history: string[];
+  agent_activity: AgentActivityRecord[];
+  factual_audit: FactualAuditResult;
   pdf_validation: PDFValidationReport;
   pdf_download_url: string;
   latex_download_url: string;
@@ -170,9 +200,15 @@ export interface ResumeVersionSummary {
   company_name?: string | null;
   jd_alignment_score: number;
   ats_compatibility_score: number;
+  technical_skills_match: number;
+  experience_relevance: number;
+  mandatory_qualification_coverage: number;
   compiler_used: string;
+  pdf_compiled: boolean;
+  pdf_error?: string | null;
   created_at: string;
   modification_history: string[];
+  agent_activity: AgentActivityRecord[];
 }
 
 export interface DashboardProjectSummary {

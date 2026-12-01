@@ -6,9 +6,14 @@ import {
   clientEvaluateATS,
   clientValidateLatex,
 } from "../../lib/resumeforge/clientEngine";
+import {
+  computeJDRelevanceScore,
+  getOntologySynonyms,
+  verifyFactualPreservation,
+} from "../../lib/resumeforge/semanticEngine";
 import { SAMPLE_JD_TEXT, SAMPLE_LATEX_RESUME } from "../../lib/resumeforge/types";
 
-describe("ResumeForge Browser-Native Production Engine", () => {
+describe("ResumeForge Hybrid Semantic & Production Engine", () => {
   it("analyzes JD requirements and categorizes skills", () => {
     const jd = clientAnalyzeJD(SAMPLE_JD_TEXT);
     expect(jd.job_title).toContain("Data");
@@ -31,7 +36,7 @@ describe("ResumeForge Browser-Native Production Engine", () => {
     expect(parsed.certifications.length).toBe(4);
   });
 
-  it("computes gap analysis and deterministic 100-point ATS scores", () => {
+  it("computes gap analysis and deterministic 100-point ATS scores with ontology support", () => {
     const jd = clientAnalyzeJD(SAMPLE_JD_TEXT);
     const parsed = clientParseResume(SAMPLE_LATEX_RESUME, "tex");
     const gap = clientAnalyzeGap(jd, parsed);
@@ -39,14 +44,61 @@ describe("ResumeForge Browser-Native Production Engine", () => {
 
     const ats = clientEvaluateATS(jd, parsed);
     expect(ats.jd_alignment_score).toBeGreaterThan(0);
-    expect(ats.jd_alignment_score).toBeLessThanOrEqual(100);
+    expect(ats.jd_alignment_score).toBeLessThan(100);
     expect(ats.ats_compatibility_score).toBeGreaterThan(0);
+    expect(ats.technical_skills_match).toBeGreaterThanOrEqual(0);
+    expect(ats.experience_relevance).toBeGreaterThan(0);
+    expect(ats.mandatory_qualification_coverage).toBeGreaterThanOrEqual(0);
     expect(ats.category_breakdown.reduce((acc, c) => acc + c.max_score, 0)).toBe(100);
+  });
+
+  it("expands skill ontology synonyms and ranks JD-relevant bullets higher", () => {
+    const etlSyns = getOntologySynonyms("ETL");
+    expect(etlSyns).toContain("power query");
+
+    const jd = clientAnalyzeJD(SAMPLE_JD_TEXT);
+    const highBullet =
+      "Developed Python and Power Query ETL automation reducing manual effort by 95%.";
+    const lowBullet =
+      "Maintained project tracking repositories and governance documentation.";
+    expect(computeJDRelevanceScore(highBullet, jd)).toBeGreaterThan(
+      computeJDRelevanceScore(lowBullet, jd)
+    );
+  });
+
+  it("enforces anti-hallucination fact preservation on rewrites", () => {
+    const orig = "Automated reporting workflows using Python, reducing manual effort by 95%.";
+
+    // Reject dropped metric
+    const droppedMetric = verifyFactualPreservation(
+      orig,
+      "Automated reporting workflows using Python, significantly reducing manual effort.",
+      ["AWS Glue"]
+    );
+    expect(droppedMetric.valid).toBe(false);
+
+    // Reject fabricated missing skill
+    const fabricatedSkill = verifyFactualPreservation(
+      orig,
+      "Automated reporting workflows using Python and AWS Glue, reducing manual effort by 95%.",
+      ["AWS Glue"]
+    );
+    expect(fabricatedSkill.valid).toBe(false);
+
+    // Accept valid factual rewrite preserving metric
+    const validRewrite = verifyFactualPreservation(
+      orig,
+      "Engineered automated reporting pipelines in Python, slashing manual effort by 95%.",
+      ["AWS Glue"]
+    );
+    expect(validRewrite.valid).toBe(true);
   });
 
   it("validates LaTeX syntax and blocks shell escape", () => {
     expect(clientValidateLatex(SAMPLE_LATEX_RESUME).is_valid).toBe(true);
-    const bad = clientValidateLatex(String.raw`\documentclass{article}\begin{document}\write18{ls}\end{document}`);
+    const bad = clientValidateLatex(
+      String.raw`\documentclass{article}\begin{document}\write18{ls}\end{document}`
+    );
     expect(bad.is_valid).toBe(false);
     expect(bad.security_issues.length).toBeGreaterThan(0);
   });

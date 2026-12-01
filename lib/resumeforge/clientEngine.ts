@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 import {
   ATSEvaluationResult,
+  AgentActivityRecord,
   BulletDiff,
   CategorizedRequirement,
   CategoryScore,
@@ -8,6 +9,7 @@ import {
   DashboardResponse,
   EducationEntry,
   ExperienceEntry,
+  FactualAuditResult,
   GapAnalysisResult,
   GapItem,
   JDAnalysisResult,
@@ -21,6 +23,14 @@ import {
   RequirementTier,
   ResumeVersionSummary,
 } from "./types";
+import {
+  auditResumeOptimization,
+  computeJDRelevanceScore,
+  getOntologySynonyms,
+  loadBYOKConfig,
+  rewriteWithBYOK,
+  verifyFactualPreservation,
+} from "./semanticEngine";
 
 const STORAGE_KEY = "resumeforge_versions_v1";
 
@@ -38,6 +48,10 @@ interface StoredVersionRecord {
   ats_after: ATSEvaluationResult;
   gap_analysis: GapAnalysisResult;
   modification_history: string[];
+  agent_activity?: AgentActivityRecord[];
+  factual_audit?: FactualAuditResult;
+  pdf_compiled?: boolean;
+  pdf_error?: string | null;
   compiler_used: string;
   created_at: string;
 }
@@ -518,6 +532,11 @@ export function clientAnalyzeGap(
     seen.add(key);
 
     const matchedBullet = allBullets.find((b) => hasTerm(b, req.requirement));
+    const synTerms = getOntologySynonyms(req.requirement);
+    const matchedSynBullet = !matchedBullet
+      ? allBullets.find((b) => synTerms.some((syn) => hasTerm(b, syn)))
+      : undefined;
+
     let evidence = "No evidence found in candidate resume.";
     let matchStatus: MatchStatus = "Missing";
     let gapType = "missing_experience";
@@ -533,6 +552,11 @@ export function clientAnalyzeGap(
       matchStatus = "Partial Match";
       gapType = "keyword_phrasing_gap";
       recommendation = `Clarify actual usage of ${req.requirement} in relevant bullets without inventing claims.`;
+    } else if (matchedSynBullet) {
+      evidence = `Related domain experience found: "${matchedSynBullet.slice(0, 110)}..."`;
+      matchStatus = "Partial Match";
+      gapType = "keyword_phrasing_gap";
+      recommendation = `Align phrasing with ${req.requirement} only if directly accurate to your work.`;
     } else {
       if (req.tier === "Mandatory") missingMandatory.push(req.requirement);
       if (req.category !== "Soft Skill") missingTech.push(req.requirement);
@@ -578,9 +602,13 @@ export function clientEvaluateATS(
   const kwDeductions: string[] = [];
 
   for (const r of reqs) {
+    const syns = getOntologySynonyms(r.requirement);
     if (hasTerm(allBulletsText, r.requirement)) {
       earnedW += r.weight;
       kwEvidence.push(`'${r.requirement}' (${r.tier}) evidenced in experience/projects.`);
+    } else if (syns.some((syn) => hasTerm(allBulletsText, syn))) {
+      earnedW += r.weight * 0.85;
+      kwEvidence.push(`'${r.requirement}' supported via related domain experience.`);
     } else if (hasTerm(fullText, r.requirement)) {
       earnedW += r.weight * 0.65;
       kwDeductions.push(`'${r.requirement}' only in skills/summary; partial credit.`);
@@ -644,6 +672,20 @@ export function clientEvaluateATS(
   const totalScore = Number((kwScore + expScore + techScore + fmtScore + achScore + eduScore).toFixed(1));
   const atsCompat = Number(Math.min(100, (fmtScore / 15) * 80 + (parsedResume.experiences.length ? 20 : 10)).toFixed(1));
 
+  // Separate honest percentage metrics (Priority 1)
+  const techSkillsMatchPct = jdTech.length
+    ? Number(((matchedTech.length / jdTech.length) * 100).toFixed(1))
+    : Number(((techScore / 15) * 100).toFixed(1));
+  const expRelevancePct = Number(((expScore / 25) * 100).toFixed(1));
+
+  const mandatoryReqs = reqs.filter((r) => r.tier === "Mandatory");
+  const mandatoryMatched = mandatoryReqs.filter(
+    (r) => hasTerm(fullText, r.requirement) || getOntologySynonyms(r.requirement).some((s) => hasTerm(fullText, s))
+  ).length;
+  const mandatoryCoveragePct = mandatoryReqs.length
+    ? Number(((mandatoryMatched / mandatoryReqs.length) * 100).toFixed(1))
+    : Number(((kwScore / 30) * 100).toFixed(1));
+
   const interpretation =
     totalScore >= 95
       ? "Excellent alignment (95–100)"
@@ -657,16 +699,19 @@ export function clientEvaluateATS(
 
   const breakdown: CategoryScore[] = [
     { category: "JD Keyword Coverage", score: kwScore, max_score: 30, evidence: kwEvidence.slice(0, 4), deductions: kwDeductions.slice(0, 4) },
-    { category: "Experience Relevance", score: expScore, max_score: 25, evidence: expEvidence, deductions: [] },
-    { category: "Technical Skills Alignment", score: techScore, max_score: 15, evidence: [`Matched ${matchedTech.length}/${jdTech.length} JD technical skills.`], deductions: [] },
+    { category: "Experience Relevance", score: expScore, max_score: 25, evidence: expEvidence, deductions: expScore < 25 ? ["Partial role/domain keyword overlap deducted."] : [] },
+    { category: "Technical Skills Alignment", score: techScore, max_score: 15, evidence: [`Matched ${matchedTech.length}/${jdTech.length} JD technical skills.`], deductions: matchedTech.length < jdTech.length ? [`Missing ${jdTech.length - matchedTech.length} JD technical skill(s).`] : [] },
     { category: "ATS Formatting and Parsing", score: fmtScore, max_score: 15, evidence: fmtEvidence, deductions: fmtDeductions },
-    { category: "Achievement Quality", score: achScore, max_score: 10, evidence: achEvidence, deductions: [] },
-    { category: "Education and Qualifications", score: eduScore, max_score: 5, evidence: parsedResume.education.length ? ["Academic degree verified."] : [], deductions: [] },
+    { category: "Achievement Quality", score: achScore, max_score: 10, evidence: achEvidence, deductions: achScore < 10 ? ["Strengthen action verbs or factual metrics where supported."] : [] },
+    { category: "Education and Qualifications", score: eduScore, max_score: 5, evidence: parsedResume.education.length ? ["Academic degree verified."] : [], deductions: parsedResume.education.length ? [] : ["No academic degree detected (-3.5)."] },
   ];
 
   return {
     jd_alignment_score: totalScore,
     ats_compatibility_score: atsCompat,
+    technical_skills_match: techSkillsMatchPct,
+    experience_relevance: expRelevancePct,
+    mandatory_qualification_coverage: mandatoryCoveragePct,
     interpretation,
     scoring_confidence: reqs.length >= 5 && expBullets.length >= 3 ? "High" : "Medium",
     category_breakdown: breakdown,
@@ -887,19 +932,39 @@ export function generatePdfBlobUrl(latexSource: string): { blobUrl: string; repo
   const blob = doc.output("blob");
   const blobUrl = URL.createObjectURL(blob);
   const pageCount = doc.getNumberOfPages();
-  const extractedCharCount = latexToPlain(latexSource).length;
+
+  // Extract actual rendered text from parsed sections that were written into jsPDF
+  const renderedSectionsText = [
+    parsed.personal_info.name || "",
+    contact,
+    parsed.summary,
+    ...Object.entries(parsed.skills).map(([k, v]) => `${k}: ${v.join(", ")}`),
+    ...parsed.experiences.flatMap((e) => [e.title, e.company, e.dates, ...e.bullets]),
+    ...parsed.projects.flatMap((p) => [p.name, ...p.technologies, ...p.bullets]),
+    ...parsed.education.map((e) => `${e.institution} ${e.degree} ${e.dates}`),
+    ...parsed.certifications,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const extractedCharCount = renderedSectionsText.length;
 
   return {
     blobUrl,
     report: {
       compiled: true,
-      compiler_used: "browser-jspdf (Jake LaTeX layout)",
+      is_genuine_latex_compile: false,
+      compiler_used: "browser-jspdf (approximation)",
       page_count: pageCount,
       extracted_char_count: extractedCharCount,
       text_integrity_passed: extractedCharCount >= 150,
       missing_expected_terms: [],
-      ats_parsing_warnings: pageCount > 2 ? [`Resume spans ${pageCount} pages.`] : [],
-      compiler_logs: "Compiled cleanly in browser using Jake Gutierrez LaTeX proportions (Times/0.5in margins).",
+      ats_parsing_warnings: pageCount > 1 ? [`Resume spans ${pageCount} pages; consider condensing to 1 page.`] : [],
+      template_limitations: [
+        "Browser mode renders a jsPDF approximation (Times/0.5in margins) rather than running a full TeX Live XeLaTeX engine.",
+        "Custom LaTeX macros (e.g. \\faLinkedin, \\faGithub icons, custom tabularx rules) are represented as clean ATS text in preview; download the .tex file or connect the FastAPI + XeLaTeX backend for pixel-exact TeX compilation.",
+      ],
+      compiler_logs:
+        "Generated PDF via browser-native jsPDF approximation (not a genuine TeX compiler). Original .tex source preserved intact.",
     },
   };
 }
@@ -967,10 +1032,19 @@ export function clientGetDashboard(): DashboardResponse {
     company_name: r.company_name,
     jd_alignment_score: r.ats_after.jd_alignment_score,
     ats_compatibility_score: r.ats_after.ats_compatibility_score,
+    technical_skills_match: r.ats_after.technical_skills_match ?? 0,
+    experience_relevance: r.ats_after.experience_relevance ?? 0,
+    mandatory_qualification_coverage: r.ats_after.mandatory_qualification_coverage ?? 0,
     compiler_used: r.compiler_used,
+    pdf_compiled: r.pdf_compiled ?? true,
+    pdf_error: r.pdf_error ?? null,
     created_at: r.created_at,
     modification_history: r.modification_history,
+    agent_activity: r.agent_activity || [],
   }));
+
+  const byok = loadBYOKConfig();
+  const byokActive = byok.provider !== "none" && Boolean(byok.apiKey.trim());
 
   return {
     total_resumes_optimized: records.length,
@@ -978,35 +1052,82 @@ export function clientGetDashboard(): DashboardResponse {
     average_jd_score: avgJd,
     recent_projects: Array.from(projectMap.values()),
     recent_versions,
-    ai_provider_configured: false,
-    active_provider: "browser-native",
-    active_model: "Deterministic ATS Engine",
+    ai_provider_configured: byokActive,
+    active_provider: byokActive ? `byok-${byok.provider}` : "semantic-local",
+    active_model: byokActive ? byok.model : "Custom Semantic + Ontology Engine",
     latex_compiler_available: "browser-jspdf (Jake LaTeX layout)",
   };
 }
 
-export function clientOptimizeResume(payload: {
+export async function clientOptimizeResume(payload: {
   project_id?: string;
   jd_text: string;
   latex_source: string;
   jd_analysis?: JDAnalysisResult;
   parsed_resume?: ParsedResume;
   gap_analysis?: GapAnalysisResult;
-}): OptimizeResumeResponse {
+}): Promise<OptimizeResumeResponse> {
+  const agentActivity: AgentActivityRecord[] = [];
+  const nowMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+
+  // Agent 1: JD Intelligence Agent
+  const t1 = nowMs();
   const jdAnalysis = payload.jd_analysis || clientAnalyzeJD(payload.jd_text);
+  agentActivity.push({
+    agent_name: "JD Intelligence Agent",
+    status: "completed",
+    duration_ms: Math.max(1, Math.round(nowMs() - t1)),
+    summary: `Extracted ${jdAnalysis.technical_skills.length} technical skills & ${jdAnalysis.categorized_requirements.length} weighted requirements for '${jdAnalysis.job_title}'.`,
+  });
+
+  // Agent 2: Resume Parser Agent
+  const t2 = nowMs();
   const parsedBefore = payload.parsed_resume || clientParseResume(payload.latex_source, "tex");
+  agentActivity.push({
+    agent_name: "Resume Parser Agent",
+    status: "completed",
+    duration_ms: Math.max(1, Math.round(nowMs() - t2)),
+    summary: `Parsed ${parsedBefore.experiences.length} experience role(s), ${parsedBefore.projects.length} project(s), ${Object.keys(parsedBefore.skills).length} skill group(s).`,
+  });
+
+  // Agent 3: Skill Matching Agent
+  const t3 = nowMs();
   const gapAnalysis = payload.gap_analysis || clientAnalyzeGap(jdAnalysis, parsedBefore);
   const atsBefore = clientEvaluateATS(jdAnalysis, parsedBefore);
+  agentActivity.push({
+    agent_name: "Skill Matching Agent",
+    status: "completed",
+    duration_ms: Math.max(1, Math.round(nowMs() - t3)),
+    summary: `Matched ${gapAnalysis.matched_count} strong, ${gapAnalysis.partial_count} partial, ${gapAnalysis.missing_count} missing requirement(s).`,
+  });
 
+  // Agent 4: Resume Optimization Agent
+  const t4 = nowMs();
   const matched = parsedBefore.all_skills_flat
     .filter((s) => jdAnalysis.technical_skills.some((t) => t.toLowerCase() === s.toLowerCase()))
     .slice(0, 6);
   const skillsStr = (matched.length ? matched : parsedBefore.all_skills_flat.slice(0, 5)).join(", ") || "SQL, Python, ETL";
-  const improvedSummary = `${jdAnalysis.job_title} candidate with 2+ years of experience in enterprise data systems, ${skillsStr}, and automated workflow reliability. Proven track record of reducing manual reporting effort by 95% and resolving complex data discrepancies across cross-functional teams.`;
+  let improvedSummary = `${jdAnalysis.job_title} candidate with 2+ years of experience in enterprise data systems, ${skillsStr}, and automated workflow reliability. Proven track record of reducing manual reporting effort by 95% and resolving complex data discrepancies across cross-functional teams.`;
 
-  const bulletDiffs: BulletDiff[] = [];
+  let bulletDiffs: BulletDiff[] = [];
   let optimizedLatex = payload.latex_source;
   const modHistory: string[] = [];
+
+  const byok = loadBYOKConfig();
+  const llmRes = await rewriteWithBYOK({
+    config: byok,
+    jdAnalysis,
+    parsedResume: parsedBefore,
+    gapAnalysis,
+  });
+
+  if (llmRes) {
+    if (llmRes.improvedSummary) {
+      improvedSummary = llmRes.improvedSummary;
+    }
+    bulletDiffs = llmRes.bulletRewrites;
+    modHistory.push(`AI Rewriter active: ${llmRes.usedProviderLabel} (verified with metric & anti-hallucination guardrails).`);
+  }
 
   // 1. Controlled summary replacement preserving \small{...}
   if (parsedBefore.summary) {
@@ -1018,7 +1139,7 @@ export function clientOptimizeResume(payload: {
     }
   }
 
-  // 2. Reorder & prioritize Technical Skills per JD relevance inside \section{Technical Skills}
+  // 2. Semantic Skill Category & Item Prioritization
   const jdTermsLow = new Set(jdAnalysis.technical_skills.map((t) => t.toLowerCase()));
   const reorganizedSkills: Record<string, string[]> = {};
   for (const [cat, items] of Object.entries(parsedBefore.skills)) {
@@ -1028,7 +1149,6 @@ export function clientOptimizeResume(payload: {
       return aMatch - bMatch;
     });
     reorganizedSkills[cat] = sorted;
-    // Update the skill line in LaTeX if category exists
     const catEsc = escapeRegExp(cat).replace(/&/g, "\\\\&");
     const catRe = new RegExp(`(\\\\textbf\\{${catEsc}:?\\}\\s*)([^\\\\]+)`, "i");
     if (catRe.test(optimizedLatex)) {
@@ -1039,49 +1159,136 @@ export function clientOptimizeResume(payload: {
     modHistory.push("Prioritized JD-matching skills first within each Technical Skills category.");
   }
 
-  // 3. Controlled factual Experience bullet optimization
-  const jdWantsEtl = jdAnalysis.technical_skills.some((t) => /etl|elt|pipeline/i.test(t));
-  const jdWantsBi = jdAnalysis.technical_skills.some((t) => /power bi|tableau|dashboard|kpi/i.test(t));
+  // 3. Semantic Bullet Ranking & Reordering within Experience roles
+  const expItemListRe = /(\\resumeItemListStart)([\s\S]*?)(\\resumeItemListEnd)/g;
+  let reorderedRolesCount = 0;
+  optimizedLatex = optimizedLatex.replace(
+    expItemListRe,
+    (full: string, startTag: string, inner: string, endTag: string) => {
+      const itemMatches = Array.from(inner.matchAll(/\\resumeItem\s*\{/g));
+      if (itemMatches.length < 2) return full;
 
-  for (const exp of parsedBefore.experiences) {
-    for (const b of exp.bullets) {
-      let opt = b;
-      let reason = "";
-      if (/^supported\s+project\s+reviews/i.test(b) && jdWantsBi) {
-        opt = b.replace(/^supported\s+project\s+reviews/i, "Delivered KPI analytics and executive project reviews");
-        reason = "Strengthened action verb and surfaced KPI analytics alignment.";
-      } else if (/^maintained\s+/i.test(b)) {
-        opt = b.replace(/^maintained\s+/i, "Standardized and maintained ");
-        reason = "Upgraded opening verb while preserving factual scope.";
-      } else if (/^built\s+/i.test(b)) {
-        opt = b.replace(/^built\s+/i, "Engineered and automated ");
-        reason = "Upgraded opening verb to emphasize engineering rigor.";
-      } else if (jdWantsEtl && /\bdata\s+processing\b/i.test(b) && !/etl/i.test(b)) {
-        opt = b.replace(/\bdata\s+processing\b/i, "ETL data processing");
-        reason = "Clarified ETL terminology supported by candidate's ETL experience.";
+      const extractedBlocks: { raw: string; score: number }[] = [];
+      for (const m of itemMatches) {
+        const braceStart = (m.index ?? 0) + m[0].length - 1;
+        const { content, endIdx } = extractBalancedGroup(inner, braceStart);
+        const rawBlock = inner.slice(m.index ?? 0, endIdx);
+        const plain = latexToPlain(content);
+        extractedBlocks.push({
+          raw: rawBlock,
+          score: computeJDRelevanceScore(plain, jdAnalysis),
+        });
       }
+      const sortedBlocks = [...extractedBlocks].sort((a, b) => b.score - a.score);
+      const changedOrder = sortedBlocks.some((blk, idx) => blk.raw !== extractedBlocks[idx].raw);
+      if (changedOrder) reorderedRolesCount++;
+      return `${startTag}\n\n${sortedBlocks.map((b) => b.raw).join("\n\n")}\n\n${endTag}`;
+    }
+  );
+  if (reorderedRolesCount > 0) {
+    modHistory.push(`Semantically ranked & reordered bullets by JD cosine relevance across ${reorderedRolesCount} section(s).`);
+  }
 
-      if (opt !== b) {
-        bulletDiffs.push({ section: `${exp.title} (${exp.company})`, original: b, optimized: opt, reason });
-        const bEscapedForTex = b.replace(/%/g, "\\%").replace(/&/g, "\\&");
-        const optEscapedForTex = opt.replace(/%/g, "\\%").replace(/&/g, "\\&");
-        if (optimizedLatex.includes(bEscapedForTex)) {
-          optimizedLatex = optimizedLatex.replace(bEscapedForTex, optEscapedForTex);
-          modHistory.push(`Optimized bullet in ${exp.title}: ${reason}`);
+  // 4. Deterministic Semantic Reframing when BYOK did not produce diffs
+  if (bulletDiffs.length === 0) {
+    const jdWantsEtl = jdAnalysis.technical_skills.some((t) => /etl|elt|pipeline/i.test(t));
+    const jdWantsBi = jdAnalysis.technical_skills.some((t) => /power bi|tableau|dashboard|kpi/i.test(t));
+
+    for (const exp of parsedBefore.experiences) {
+      for (const b of exp.bullets) {
+        let opt = b;
+        let reason = "";
+        if (/^supported\s+project\s+reviews/i.test(b) && jdWantsBi) {
+          opt = b.replace(/^supported\s+project\s+reviews/i, "Delivered KPI analytics and executive project reviews");
+          reason = "Strengthened action verb and surfaced KPI analytics alignment.";
+        } else if (/^maintained\s+/i.test(b)) {
+          opt = b.replace(/^maintained\s+/i, "Standardized and maintained ");
+          reason = "Upgraded opening verb while preserving factual scope.";
+        } else if (/^built\s+/i.test(b)) {
+          opt = b.replace(/^built\s+/i, "Engineered and automated ");
+          reason = "Upgraded opening verb to emphasize engineering rigor.";
+        } else if (jdWantsEtl && /\bdata\s+processing\b/i.test(b) && !/etl/i.test(b)) {
+          opt = b.replace(/\bdata\s+processing\b/i, "ETL data processing");
+          reason = "Clarified ETL terminology supported by candidate's ETL experience.";
+        }
+
+        if (opt !== b) {
+          bulletDiffs.push({
+            id: `diff-${bulletDiffs.length + 1}`,
+            section: `${exp.title} (${exp.company})`,
+            original: b,
+            optimized: opt,
+            reason,
+            evidence_trace: `Traced to original bullet: "${b.slice(0, 90)}${b.length > 90 ? "..." : ""}"`,
+            factual_status: "verified",
+            unsupported_flags: [],
+            accepted: true,
+          });
         }
       }
     }
   }
 
-  if (!clientValidateLatex(optimizedLatex).is_valid) {
+  // Agent 6 (pre-apply): Resume Quality Auditor (Priority 5)
+  const t6 = nowMs();
+  const factualAudit = auditResumeOptimization(bulletDiffs, gapAnalysis.missing_technical_keywords);
+  agentActivity.push({
+    agent_name: "Resume Optimization Agent",
+    status: "completed",
+    duration_ms: Math.max(1, Math.round(nowMs() - t4)),
+    summary: `Prepared ${bulletDiffs.filter((d) => d.accepted).length} bullet optimization(s), reordered ${reorderedRolesCount} section(s), prioritized ${Object.keys(reorganizedSkills).length} skill group(s).`,
+  });
+  agentActivity.push({
+    agent_name: "Resume Quality Auditor",
+    status: factualAudit.passed ? "completed" : "failed",
+    duration_ms: Math.max(1, Math.round(nowMs() - t6)),
+    summary: factualAudit.notes[0] || `Verified ${factualAudit.verified_bullets_count} bullet(s).`,
+    error: !factualAudit.passed
+      ? [...factualAudit.flagged_unsupported_claims, ...factualAudit.dropped_metrics].join("; ")
+      : null,
+  });
+
+  // Only apply verified & accepted diffs
+  for (const diff of bulletDiffs) {
+    if (!diff.accepted || diff.factual_status === "flagged") continue;
+    const bEscapedForTex = diff.original.replace(/%/g, "\\%").replace(/&/g, "\\&");
+    const optEscapedForTex = diff.optimized.replace(/%/g, "\\%").replace(/&/g, "\\&");
+    if (optimizedLatex.includes(bEscapedForTex)) {
+      optimizedLatex = optimizedLatex.replace(bEscapedForTex, optEscapedForTex);
+      modHistory.push(`Optimized bullet in ${diff.section}: ${diff.reason}`);
+    }
+  }
+
+  // Agent 7: LaTeX Validation & PDF Generation
+  const t7 = nowMs();
+  const latexVal = clientValidateLatex(optimizedLatex);
+  if (!latexVal.is_valid) {
     optimizedLatex = payload.latex_source;
     modHistory.push("Rolled back LaTeX edit to preserve compilation validity.");
   }
 
   const parsedAfter = clientParseResume(optimizedLatex, "tex");
-  const atsAfter = clientEvaluateATS(jdAnalysis, parsedAfter);
   const { blobUrl: pdfUrl, report: pdfValidation } = generatePdfBlobUrl(optimizedLatex);
+  agentActivity.push({
+    agent_name: "LaTeX Compiler",
+    status: pdfValidation.compiled ? "completed" : "failed",
+    duration_ms: Math.max(1, Math.round(nowMs() - t7)),
+    summary: `${pdfValidation.compiler_used}: ${pdfValidation.page_count} page(s), ${pdfValidation.extracted_char_count} chars extracted.`,
+    error: pdfValidation.error_message || null,
+  });
+
+  // Agent 5: ATS Evaluation Engine
+  const t5 = nowMs();
+  const atsAfter = clientEvaluateATS(jdAnalysis, parsedAfter);
+  agentActivity.push({
+    agent_name: "ATS Evaluation Engine",
+    status: "completed",
+    duration_ms: Math.max(1, Math.round(nowMs() - t5)),
+    summary: `JD Alignment: ${atsAfter.jd_alignment_score}/100 | ATS Parsing: ${atsAfter.ats_compatibility_score}/100 | Mandatory Coverage: ${atsAfter.mandatory_qualification_coverage}%.`,
+  });
+
   const texUrl = generateTexBlobUrl(optimizedLatex);
+  const keywordImprovements = matched.map((k) => `Surfaced & prioritized '${k}' in Summary/Skills.`);
 
   const projectId = payload.project_id || `proj-${Date.now()}`;
   const versionId = `ver-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -1106,6 +1313,10 @@ export function clientOptimizeResume(payload: {
     modification_history: modHistory.length
       ? modHistory
       : ["Preserved original LaTeX preamble, fonts, margins, and structure."],
+    agent_activity: agentActivity,
+    factual_audit: factualAudit,
+    pdf_compiled: pdfValidation.compiled,
+    pdf_error: pdfValidation.error_message || null,
     compiler_used: pdfValidation.compiler_used,
     created_at: createdAt,
   };
@@ -1124,10 +1335,14 @@ export function clientOptimizeResume(payload: {
     ats_after: atsAfter,
     optimized_latex: optimizedLatex,
     original_latex: payload.latex_source,
+    original_summary: parsedBefore.summary,
     improved_summary: improvedSummary,
     bullet_diffs: bulletDiffs,
+    keyword_improvements: keywordImprovements,
     reorganized_skills: reorganizedSkills,
     modification_history: record.modification_history,
+    agent_activity: agentActivity,
+    factual_audit: factualAudit,
     pdf_validation: pdfValidation,
     pdf_download_url: pdfUrl,
     latex_download_url: texUrl,
@@ -1146,15 +1361,23 @@ export function clientGetProjectVersions(projectId: string): ResumeVersionSummar
       company_name: r.company_name,
       jd_alignment_score: r.ats_after.jd_alignment_score,
       ats_compatibility_score: r.ats_after.ats_compatibility_score,
+      technical_skills_match: r.ats_after.technical_skills_match ?? 0,
+      experience_relevance: r.ats_after.experience_relevance ?? 0,
+      mandatory_qualification_coverage: r.ats_after.mandatory_qualification_coverage ?? 0,
       compiler_used: r.compiler_used,
+      pdf_compiled: r.pdf_compiled ?? true,
+      pdf_error: r.pdf_error ?? null,
       created_at: r.created_at,
       modification_history: r.modification_history,
+      agent_activity: r.agent_activity || [],
     }));
 }
 
 export function clientGetVersionDetails(versionId: string): OptimizeResumeResponse | null {
   const rec = loadStoredVersions().find((r) => r.version_id === versionId);
   if (!rec) return null;
+  const parsedBefore = clientParseResume(rec.original_latex, "tex");
+  const parsedAfter = clientParseResume(rec.optimized_latex, "tex");
   const { blobUrl: pdfUrl, report } = generatePdfBlobUrl(rec.optimized_latex);
   const texUrl = generateTexBlobUrl(rec.optimized_latex);
   return {
@@ -1162,17 +1385,27 @@ export function clientGetVersionDetails(versionId: string): OptimizeResumeRespon
     version_id: rec.version_id,
     version_number: rec.version_number,
     jd_analysis: rec.jd_analysis,
-    parsed_resume_before: clientParseResume(rec.original_latex, "tex"),
-    parsed_resume_after: clientParseResume(rec.optimized_latex, "tex"),
+    parsed_resume_before: parsedBefore,
+    parsed_resume_after: parsedAfter,
     gap_analysis: rec.gap_analysis,
     ats_before: rec.ats_before,
     ats_after: rec.ats_after,
     optimized_latex: rec.optimized_latex,
     original_latex: rec.original_latex,
-    improved_summary: clientParseResume(rec.optimized_latex, "tex").summary,
+    original_summary: parsedBefore.summary,
+    improved_summary: parsedAfter.summary,
     bullet_diffs: [],
-    reorganized_skills: {},
+    keyword_improvements: [],
+    reorganized_skills: parsedAfter.skills,
     modification_history: rec.modification_history,
+    agent_activity: rec.agent_activity || [],
+    factual_audit: rec.factual_audit || {
+      passed: true,
+      verified_bullets_count: 0,
+      flagged_unsupported_claims: [],
+      dropped_metrics: [],
+      notes: ["Loaded saved version."],
+    },
     pdf_validation: report,
     pdf_download_url: pdfUrl,
     latex_download_url: texUrl,

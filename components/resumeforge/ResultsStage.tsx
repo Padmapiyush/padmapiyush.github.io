@@ -10,13 +10,18 @@ import {
   History,
   ArrowRight,
   Info,
+  Cpu,
+  GitCompare,
 } from "lucide-react";
 import { Card } from "../ui/Card";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { LatexEditor } from "./LatexEditor";
+import { AgentActivityPanel } from "./AgentActivityPanel";
+import { ResumeComparisonView } from "./ResumeComparisonView";
 import {
   ATSEvaluationResult,
+  BulletDiff,
   OptimizeResumeResponse,
   PDFValidationReport,
   ResumeVersionSummary,
@@ -40,8 +45,10 @@ export function ResultsStage({
   onSelectVersion,
   onBackToInput,
 }: ResultsStageProps) {
-  const [activeTab, setActiveTab] = React.useState<"overview" | "latex" | "versions">("overview");
+  const [activeTab, setActiveTab] = React.useState<"overview" | "comparison" | "agents" | "latex" | "versions">("overview");
   const [editableLatex, setEditableLatex] = React.useState(result.optimized_latex);
+  const [bulletDiffs, setBulletDiffs] = React.useState<BulletDiff[]>(result.bullet_diffs || []);
+  const [summaryAccepted, setSummaryAccepted] = React.useState<boolean>(true);
   const [pdfValidation, setPdfValidation] = React.useState<PDFValidationReport>(result.pdf_validation);
   const [atsAfter, setAtsAfter] = React.useState<ATSEvaluationResult>(result.ats_after);
   const [pdfVersionBust, setPdfVersionBust] = React.useState<number>(Date.now());
@@ -59,6 +66,8 @@ export function ResultsStage({
 
   React.useEffect(() => {
     setEditableLatex(result.optimized_latex);
+    setBulletDiffs(result.bullet_diffs || []);
+    setSummaryAccepted(true);
     setPdfValidation(result.pdf_validation);
     setAtsAfter(result.ats_after);
     setLivePdfUrl(result.pdf_download_url);
@@ -116,6 +125,30 @@ export function ResultsStage({
     } finally {
       setIsRecalculating(false);
     }
+  };
+
+  const handleToggleSummary = (accept: boolean) => {
+    setSummaryAccepted(accept);
+    const origEsc = (result.original_summary || "").replace(/&/g, "\\&").replace(/%/g, "\\%");
+    const optEsc = (result.improved_summary || "").replace(/&/g, "\\&").replace(/%/g, "\\%");
+    if (!origEsc || !optEsc) return;
+    setEditableLatex((prev) =>
+      accept ? prev.replace(origEsc, optEsc) : prev.replace(optEsc, origEsc)
+    );
+  };
+
+  const handleToggleBullet = (diffId: string, accept: boolean) => {
+    setBulletDiffs((prev) =>
+      prev.map((d) => {
+        if (d.id !== diffId) return d;
+        const origEsc = d.original.replace(/%/g, "\\%").replace(/&/g, "\\&");
+        const optEsc = d.optimized.replace(/%/g, "\\%").replace(/&/g, "\\&");
+        setEditableLatex((tex) =>
+          accept ? tex.replace(origEsc, optEsc) : tex.replace(optEsc, origEsc)
+        );
+        return { ...d, accepted: accept };
+      })
+    );
   };
 
   const resolvedPdf = getDownloadUrl(livePdfUrl);
@@ -195,55 +228,114 @@ export function ResultsStage({
         </div>
       </div>
 
-      {/* Dual Score Cards (JD Alignment vs ATS Parsing Compatibility) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Card className="p-5 border-border bg-card paper-texture">
+      {/* 5 Separated Honest ATS Metrics (Priority 1) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <Card className="p-4 border-border bg-card paper-texture">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-mono uppercase text-muted-foreground font-semibold">
-              JD Alignment Score
+            <span className="text-[11px] font-mono uppercase text-muted-foreground font-semibold">
+              JD Alignment
             </span>
             <Badge variant="secondary" className="text-[10px] font-mono text-accent">
-              {Number(scoreDelta) >= 0 ? `+${scoreDelta}` : scoreDelta} vs baseline
+              {Number(scoreDelta) >= 0 ? `+${scoreDelta}` : scoreDelta}
             </Badge>
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-4xl font-extrabold font-mono text-accent">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-3xl font-extrabold font-mono text-accent">
               {atsAfter.jd_alignment_score}
             </span>
-            <span className="text-sm font-mono text-muted-foreground">/ 100</span>
+            <span className="text-xs font-mono text-muted-foreground">/ 100</span>
           </div>
-          <p className="text-xs text-muted-foreground mt-1">
-            {atsAfter.interpretation} • Confidence: {atsAfter.scoring_confidence}
+          <p className="text-[11px] text-muted-foreground mt-1">
+            {atsAfter.interpretation}
           </p>
         </Card>
 
-        <Card className="p-5 border-border bg-card paper-texture">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-mono uppercase text-muted-foreground font-semibold">
-              ATS Parsing Compatibility Score
-            </span>
-            <Badge variant="outline" className="text-[10px] font-mono">
-              {pdfValidation.page_count} page(s) • {pdfValidation.compiler_used}
-            </Badge>
+        <Card className="p-4 border-border bg-card paper-texture">
+          <div className="text-[11px] font-mono uppercase text-muted-foreground font-semibold mb-1">
+            ATS Parsing
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-4xl font-extrabold font-mono text-foreground">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-3xl font-extrabold font-mono text-foreground">
               {atsAfter.ats_compatibility_score}
             </span>
-            <span className="text-sm font-mono text-muted-foreground">/ 100</span>
+            <span className="text-xs font-mono text-muted-foreground">/ 100</span>
           </div>
-          <p className="text-xs text-muted-foreground mt-1">
-            PDF text integrity:{" "}
-            {pdfValidation.text_integrity_passed ? "Verified readable" : "Needs review"} (
-            {pdfValidation.extracted_char_count} chars)
+          <p className="text-[11px] text-muted-foreground mt-1">
+            {pdfValidation.page_count} page(s) • {pdfValidation.extracted_char_count} chars
+          </p>
+        </Card>
+
+        <Card className="p-4 border-border bg-card paper-texture">
+          <div className="text-[11px] font-mono uppercase text-muted-foreground font-semibold mb-1">
+            Tech Skills Match
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-3xl font-extrabold font-mono text-foreground">
+              {atsAfter.technical_skills_match ?? 0}%
+            </span>
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-1">
+            JD technical stack coverage
+          </p>
+        </Card>
+
+        <Card className="p-4 border-border bg-card paper-texture">
+          <div className="text-[11px] font-mono uppercase text-muted-foreground font-semibold mb-1">
+            Experience Match
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-3xl font-extrabold font-mono text-foreground">
+              {atsAfter.experience_relevance ?? 0}%
+            </span>
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-1">
+            Role &amp; domain alignment
+          </p>
+        </Card>
+
+        <Card className="p-4 border-border bg-card paper-texture">
+          <div className="text-[11px] font-mono uppercase text-muted-foreground font-semibold mb-1">
+            Mandatory Coverage
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span
+              className={`text-3xl font-extrabold font-mono ${
+                (atsAfter.mandatory_qualification_coverage ?? 100) < 80
+                  ? "text-amber-500"
+                  : "text-emerald-500"
+              }`}
+            >
+              {atsAfter.mandatory_qualification_coverage ?? 100}%
+            </span>
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-1">
+            {atsAfter.mandatory_qualification_failures.length} unmet mandatory req(s)
           </p>
         </Card>
       </div>
 
-      {/* Transparent Disclaimer */}
-      <div className="p-3 rounded-lg border border-border bg-secondary/30 text-[11px] text-muted-foreground flex items-start gap-2">
-        <Info className="h-3.5 w-3.5 text-accent shrink-0 mt-0.5" />
-        <span>{atsAfter.disclaimer}</span>
+      {/* Transparent Disclaimer & PDF Engine Limitations (Priority 2) */}
+      <div className="space-y-2">
+        <div className="p-3 rounded-lg border border-border bg-secondary/30 text-[11px] text-muted-foreground flex items-start gap-2">
+          <Info className="h-3.5 w-3.5 text-accent shrink-0 mt-0.5" />
+          <span>
+            {atsAfter.disclaimer} Scoring confidence: <strong>{atsAfter.scoring_confidence}</strong>.
+          </span>
+        </div>
+
+        {!pdfValidation.is_genuine_latex_compile && pdfValidation.template_limitations?.length > 0 && (
+          <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/5 text-[11px] text-muted-foreground space-y-1">
+            <div className="font-semibold text-amber-500 flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              <span>PDF Engine Notice ({pdfValidation.compiler_used})</span>
+            </div>
+            <ul className="list-disc pl-5 space-y-0.5">
+              {pdfValidation.template_limitations.map((lim, idx) => (
+                <li key={idx}>{lim}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
       {/* Sub-navigation Tabs */}
@@ -255,7 +347,25 @@ export function ResultsStage({
           className="text-xs gap-1.5"
         >
           <FileText className="h-3.5 w-3.5 text-accent" />
-          <span>Score Breakdown, Diffs &amp; PDF Preview</span>
+          <span>Score Breakdown &amp; PDF Preview</span>
+        </Button>
+        <Button
+          variant={activeTab === "comparison" ? "secondary" : "ghost"}
+          size="sm"
+          onClick={() => setActiveTab("comparison")}
+          className="text-xs gap-1.5"
+        >
+          <GitCompare className="h-3.5 w-3.5 text-accent" />
+          <span>Compare &amp; Accept/Reject ({bulletDiffs.length})</span>
+        </Button>
+        <Button
+          variant={activeTab === "agents" ? "secondary" : "ghost"}
+          size="sm"
+          onClick={() => setActiveTab("agents")}
+          className="text-xs gap-1.5"
+        >
+          <Cpu className="h-3.5 w-3.5 text-accent" />
+          <span>Agent Activity ({result.agent_activity?.length || 0})</span>
         </Button>
         <Button
           variant={activeTab === "latex" ? "secondary" : "ghost"}
@@ -406,6 +516,31 @@ export function ResultsStage({
             </Card>
           </div>
         </div>
+      )}
+
+      {activeTab === "comparison" && (
+        <ResumeComparisonView
+          originalSummary={result.original_summary || ""}
+          improvedSummary={result.improved_summary || ""}
+          summaryAccepted={summaryAccepted}
+          onToggleSummary={handleToggleSummary}
+          bulletDiffs={bulletDiffs}
+          onToggleBullet={handleToggleBullet}
+          keywordImprovements={result.keyword_improvements || []}
+          factualAudit={
+            result.factual_audit || {
+              passed: true,
+              verified_bullets_count: bulletDiffs.length,
+              flagged_unsupported_claims: [],
+              dropped_metrics: [],
+              notes: ["Audit passed."],
+            }
+          }
+        />
+      )}
+
+      {activeTab === "agents" && (
+        <AgentActivityPanel activities={result.agent_activity || []} />
       )}
 
       {activeTab === "latex" && (
