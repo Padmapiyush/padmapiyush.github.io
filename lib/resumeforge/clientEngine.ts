@@ -1019,6 +1019,63 @@ export function generateTexBlobUrl(latexSource: string): string {
   return URL.createObjectURL(blob);
 }
 
+/**
+ * Compiles genuine LaTeX via TeX Live Cloud (pdflatex/xelatex) in the browser
+ * when a FastAPI+XeLaTeX backend is unavailable, falling back cleanly to jsPDF
+ * if offline or if the cloud compiler rejects custom packages.
+ */
+export async function compilePdfWithCloudTexFallback(
+  latexSource: string
+): Promise<{ blobUrl: string; report: PDFValidationReport }> {
+  const fallback = generatePdfBlobUrl(latexSource);
+  if (typeof window === "undefined" || typeof fetch === "undefined") {
+    return fallback;
+  }
+
+  const useXeLatex = /\\usepackage(?:\[[^\]]*\])?\{(?:fontspec|xeCJK|unicode-math)\}|\\setmainfont/i.test(latexSource);
+  const compiler = useXeLatex ? "xelatex" : "pdflatex";
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 18000);
+    const res = await fetch("https://latex.ytotech.com/builds/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        compiler,
+        resources: [{ main: true, content: latexSource }],
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    if (!res.ok) {
+      return fallback;
+    }
+
+    const contentType = res.headers.get("content-type") || "";
+    const blob = await res.blob();
+    if (!contentType.includes("pdf") && blob.size < 1000) {
+      return fallback;
+    }
+
+    const blobUrl = URL.createObjectURL(blob);
+    return {
+      blobUrl,
+      report: {
+        ...fallback.report,
+        compiled: true,
+        is_genuine_latex_compile: true,
+        compiler_used: `${compiler} (TeX Live Cloud)`,
+        template_limitations: [],
+        compiler_logs: `Compiled genuine ${compiler} PDF via TeX Live Cloud (${blob.size} bytes).`,
+      },
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 function loadStoredVersions(): StoredVersionRecord[] {
   if (typeof window === "undefined") return [];
   try {
@@ -1706,7 +1763,7 @@ export async function clientOptimizeResume(payload: {
   }
 
   const parsedAfter = clientParseResume(optimizedLatex, "tex");
-  const { blobUrl: pdfUrl, report: pdfValidation } = generatePdfBlobUrl(optimizedLatex);
+  const { blobUrl: pdfUrl, report: pdfValidation } = await compilePdfWithCloudTexFallback(optimizedLatex);
   agentActivity.push({
     agent_name: "LaTeX Compiler",
     status: pdfValidation.compiled ? "completed" : "failed",

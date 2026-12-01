@@ -19,7 +19,7 @@ import {
   clientOptimizeResume,
   clientParseResume,
   clientValidateLatex,
-  generatePdfBlobUrl,
+  compilePdfWithCloudTexFallback,
   generateTexBlobUrl,
 } from "./clientEngine";
 
@@ -234,7 +234,7 @@ export async function compileLatex(payload: {
   if (!val.is_valid) {
     throw new Error(val.errors.join("; "));
   }
-  const { blobUrl, report } = generatePdfBlobUrl(payload.latex_source);
+  const { blobUrl, report } = await compilePdfWithCloudTexFallback(payload.latex_source);
   const texUrl = generateTexBlobUrl(payload.latex_source);
   return {
     version_id: payload.version_id || `ver-${Date.now()}`,

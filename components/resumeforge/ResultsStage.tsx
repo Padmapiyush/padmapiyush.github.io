@@ -324,10 +324,10 @@ export function ResultsStage({
         </div>
 
         {!pdfValidation.is_genuine_latex_compile && pdfValidation.template_limitations?.length > 0 && (
-          <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/5 text-[11px] text-muted-foreground space-y-1">
-            <div className="font-semibold text-amber-500 flex items-center gap-1.5">
-              <AlertTriangle className="h-3.5 w-3.5" />
-              <span>PDF Engine Notice ({pdfValidation.compiler_used})</span>
+          <div className="p-3 rounded-lg border border-border bg-secondary/20 text-[11px] text-muted-foreground space-y-1">
+            <div className="font-medium text-foreground/80 flex items-center gap-1.5">
+              <Info className="h-3.5 w-3.5 text-accent" />
+              <span>PDF Preview Engine ({pdfValidation.compiler_used})</span>
             </div>
             <ul className="list-disc pl-5 space-y-0.5">
               {pdfValidation.template_limitations.map((lim, idx) => (
