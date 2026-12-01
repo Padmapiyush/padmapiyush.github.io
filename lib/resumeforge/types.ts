@@ -67,6 +67,8 @@ export interface ParsedResume {
   experiences: ExperienceEntry[];
   skills: Record<string, string[]>;
   all_skills_flat: string[];
+  demonstrated_skills?: string[];
+  listed_only_skills?: string[];
   projects: ProjectEntry[];
   certifications: string[];
   education: EducationEntry[];
@@ -110,6 +112,7 @@ export interface ATSEvaluationResult {
   technical_skills_match: number;
   experience_relevance: number;
   mandatory_qualification_coverage: number;
+  keyword_coverage_score?: number;
   interpretation: string;
   scoring_confidence: string;
   category_breakdown: CategoryScore[];
@@ -139,10 +142,31 @@ export interface AgentActivityRecord {
 
 export interface FactualAuditResult {
   passed: boolean;
+  approval_status?: "approved" | "needs_review";
   verified_bullets_count: number;
   flagged_unsupported_claims: string[];
   dropped_metrics: string[];
+  repeated_content_warnings?: string[];
+  keyword_stuffing_warnings?: string[];
+  weak_verb_warnings?: string[];
+  formatting_issues?: string[];
   notes: string[];
+}
+
+export interface OptimizationIterationRecord {
+  iteration: number;
+  score_before: number;
+  score_after: number;
+  actions_taken: string[];
+  stop_reason?: string | null;
+}
+
+export interface KeywordAnalysisBreakdown {
+  matched_mandatory: string[];
+  matched_preferred: string[];
+  partial: string[];
+  missing: string[];
+  contextual: string[];
 }
 
 export interface LatexValidationResult {
@@ -162,6 +186,9 @@ export interface PDFValidationReport {
   missing_expected_terms: string[];
   ats_parsing_warnings: string[];
   template_limitations: string[];
+  sections_verified?: string[];
+  reading_order_ok?: boolean;
+  missing_sections?: string[];
   compiler_logs: string;
   error_message?: string | null;
 }
@@ -182,6 +209,11 @@ export interface OptimizeResumeResponse {
   improved_summary: string;
   bullet_diffs: BulletDiff[];
   keyword_improvements: string[];
+  keyword_analysis?: KeywordAnalysisBreakdown;
+  skill_reordering_summary?: string[];
+  project_reordering_summary?: string[];
+  iterations?: OptimizationIterationRecord[];
+  target_95_explanation?: string;
   reorganized_skills: Record<string, string[]>;
   modification_history: string[];
   agent_activity: AgentActivityRecord[];

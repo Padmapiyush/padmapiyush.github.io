@@ -445,6 +445,113 @@ export function ResultsStage({
               </div>
             </Card>
 
+            {/* Detailed Optimization Report (Section 10) */}
+            <Card className="p-5 border-border bg-card paper-texture space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-sm text-foreground">
+                  Detailed Optimization &amp; Keyword Report
+                </h3>
+                {result.iterations && result.iterations.length > 0 && (
+                  <Badge variant="outline" className="text-[10px] font-mono">
+                    {result.iterations.length} pass(es)
+                  </Badge>
+                )}
+              </div>
+
+              {/* Score Comparison */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+                <div className="p-2.5 rounded bg-secondary/30 border border-border">
+                  <div className="text-[10px] text-muted-foreground">Original JD</div>
+                  <div className="font-bold text-foreground">{result.ats_before.jd_alignment_score}/100</div>
+                </div>
+                <div className="p-2.5 rounded bg-accent/10 border border-accent/30">
+                  <div className="text-[10px] text-accent">Optimized JD</div>
+                  <div className="font-bold text-accent">{atsAfter.jd_alignment_score}/100</div>
+                </div>
+                <div className="p-2.5 rounded bg-secondary/30 border border-border">
+                  <div className="text-[10px] text-muted-foreground">Original ATS</div>
+                  <div className="font-bold text-foreground">{result.ats_before.ats_compatibility_score}/100</div>
+                </div>
+                <div className="p-2.5 rounded bg-secondary/30 border border-border">
+                  <div className="text-[10px] text-muted-foreground">Final ATS</div>
+                  <div className="font-bold text-foreground">{atsAfter.ats_compatibility_score}/100</div>
+                </div>
+              </div>
+
+              {/* Transparent 95+ Explanation */}
+              {result.target_95_explanation && (
+                <div className="p-3 rounded-lg bg-secondary/20 border border-border/70 text-xs text-muted-foreground">
+                  <strong className="text-foreground">95+ Target Assessment: </strong>
+                  {result.target_95_explanation}
+                </div>
+              )}
+
+              {/* Keyword Analysis Breakdown */}
+              {result.keyword_analysis && (
+                <div className="space-y-2 text-xs">
+                  {result.keyword_analysis.matched_mandatory.length > 0 && (
+                    <div>
+                      <span className="font-mono text-[11px] text-emerald-500 font-semibold">
+                        Matched Mandatory ({result.keyword_analysis.matched_mandatory.length}):{" "}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {result.keyword_analysis.matched_mandatory.join(", ")}
+                      </span>
+                    </div>
+                  )}
+                  {result.keyword_analysis.matched_preferred.length > 0 && (
+                    <div>
+                      <span className="font-mono text-[11px] text-accent font-semibold">
+                        Matched Preferred/Important ({result.keyword_analysis.matched_preferred.length}):{" "}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {result.keyword_analysis.matched_preferred.join(", ")}
+                      </span>
+                    </div>
+                  )}
+                  {result.keyword_analysis.contextual.length > 0 && (
+                    <div>
+                      <span className="font-mono text-[11px] text-amber-500 font-semibold">
+                        Contextually Matched ({result.keyword_analysis.contextual.length}):{" "}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {result.keyword_analysis.contextual.join(", ")}
+                      </span>
+                    </div>
+                  )}
+                  {result.keyword_analysis.missing.length > 0 && (
+                    <div>
+                      <span className="font-mono text-[11px] text-red-400 font-semibold">
+                        Missing / Unverified ({result.keyword_analysis.missing.length}):{" "}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {result.keyword_analysis.missing.join(", ")}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Iterative Optimization Log & Reordering Summaries */}
+              {(result.skill_reordering_summary?.length ||
+                result.project_reordering_summary?.length ||
+                result.iterations?.length) && (
+                <div className="pt-3 border-t border-border/50 space-y-1.5 text-[11px] text-muted-foreground font-mono">
+                  {result.skill_reordering_summary?.map((s, i) => (
+                    <div key={`sr-${i}`}>• Skills: {s}</div>
+                  ))}
+                  {result.project_reordering_summary?.map((p, i) => (
+                    <div key={`pr-${i}`}>• Projects: {p}</div>
+                  ))}
+                  {result.iterations?.map((it) => (
+                    <div key={`it-${it.iteration}`}>
+                      • Iteration {it.iteration}: {it.score_before} → {it.score_after}/100 ({it.stop_reason || it.actions_taken.join("; ")})
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+
             {/* Improved Summary & Before/After Bullets */}
             <Card className="p-5 border-border bg-card paper-texture space-y-4">
               <h3 className="font-bold text-sm text-foreground">

@@ -4,6 +4,7 @@ import {
   clientParseResume,
   clientAnalyzeGap,
   clientEvaluateATS,
+  clientOptimizeResume,
   clientValidateLatex,
 } from "../../lib/resumeforge/clientEngine";
 import {
@@ -13,7 +14,38 @@ import {
 } from "../../lib/resumeforge/semanticEngine";
 import { SAMPLE_JD_TEXT, SAMPLE_LATEX_RESUME } from "../../lib/resumeforge/types";
 
-describe("ResumeForge Hybrid Semantic & Production Engine", () => {
+const JD_DATA_ENGINEER = `Job Title: Data Engineer
+Company: CloudScale Systems
+Responsibilities:
+- Build and maintain SQL-based ETL workflows and batch processing pipelines across SQL Server, PostgreSQL, Oracle, and MySQL.
+- Implement data validation and data quality checks to ensure pipeline reliability.
+- Perform SQL query optimization and stored procedures tuning.
+Required Qualifications:
+- 2+ years of experience with SQL, Python, ETL, and relational databases (SQL Server, PostgreSQL).
+Preferred Qualifications:
+- Exposure to AWS Glue and Apache Airflow.`;
+
+const JD_BI_ANALYST = `Job Title: Data Analyst / Business Intelligence Analyst
+Company: RetailMetrics Inc.
+Responsibilities:
+- Design and maintain Power BI dashboards, DAX models, and automated Excel reporting trackers.
+- Build Power Query ETL workflows to consolidate multi-source KPI reporting.
+- Collaborate with stakeholders to monitor delivery metrics and data validation.
+Required Qualifications:
+- Proficiency in Power BI, DAX, Power Query, SQL, and Excel.
+- Experience with KPI reporting and workflow automation.`;
+
+const JD_BUSINESS_PRODUCT_ANALYST = `Job Title: Business Analyst / Product Analyst
+Company: FinOps Enterprise
+Responsibilities:
+- Conduct requirements gathering, business process modeling, and root cause analysis for enterprise procurement applications.
+- Partner on stakeholder management and governance documentation across cross-functional teams.
+- Perform SQL data reconciliation and exception reporting to support operational decision-making.
+Required Qualifications:
+- 2+ years of experience in technical troubleshooting, root cause analysis, SQL, and stakeholder coordination.
+- Strong technical documentation and analytical thinking skills.`;
+
+describe("ResumeForge Comprehensive Audit & Multi-Scenario Suite", () => {
   it("analyzes JD requirements and categorizes skills", () => {
     const jd = clientAnalyzeJD(SAMPLE_JD_TEXT);
     expect(jd.job_title).toContain("Data");
@@ -22,7 +54,7 @@ describe("ResumeForge Hybrid Semantic & Production Engine", () => {
     expect(jd.categorized_requirements.length).toBeGreaterThan(0);
   });
 
-  it("parses Jake Gutierrez LaTeX resume accurately without leaking comments", () => {
+  it("parses Jake Gutierrez LaTeX resume accurately and separates demonstrated vs listed skills", () => {
     const parsed = clientParseResume(SAMPLE_LATEX_RESUME, "tex");
     expect(parsed.latex_metadata.is_latex).toBe(true);
     expect(parsed.latex_metadata.document_class).toBe("article");
@@ -34,9 +66,10 @@ describe("ResumeForge Hybrid Semantic & Production Engine", () => {
     expect(parsed.projects.length).toBe(2);
     expect(parsed.education.length).toBe(2);
     expect(parsed.certifications.length).toBe(4);
+    expect(parsed.demonstrated_skills?.length).toBeGreaterThan(0);
   });
 
-  it("computes gap analysis and deterministic 100-point ATS scores with ontology support", () => {
+  it("computes gap analysis and 5 separated deterministic ATS metrics", () => {
     const jd = clientAnalyzeJD(SAMPLE_JD_TEXT);
     const parsed = clientParseResume(SAMPLE_LATEX_RESUME, "tex");
     const gap = clientAnalyzeGap(jd, parsed);
@@ -68,30 +101,93 @@ describe("ResumeForge Hybrid Semantic & Production Engine", () => {
 
   it("enforces anti-hallucination fact preservation on rewrites", () => {
     const orig = "Automated reporting workflows using Python, reducing manual effort by 95%.";
+    expect(
+      verifyFactualPreservation(
+        orig,
+        "Automated reporting workflows using Python, significantly reducing manual effort.",
+        ["AWS Glue"]
+      ).valid
+    ).toBe(false);
 
-    // Reject dropped metric
-    const droppedMetric = verifyFactualPreservation(
-      orig,
-      "Automated reporting workflows using Python, significantly reducing manual effort.",
-      ["AWS Glue"]
-    );
-    expect(droppedMetric.valid).toBe(false);
+    expect(
+      verifyFactualPreservation(
+        orig,
+        "Automated reporting workflows using Python and AWS Glue, reducing manual effort by 95%.",
+        ["AWS Glue"]
+      ).valid
+    ).toBe(false);
 
-    // Reject fabricated missing skill
-    const fabricatedSkill = verifyFactualPreservation(
-      orig,
-      "Automated reporting workflows using Python and AWS Glue, reducing manual effort by 95%.",
-      ["AWS Glue"]
-    );
-    expect(fabricatedSkill.valid).toBe(false);
+    expect(
+      verifyFactualPreservation(
+        orig,
+        "Engineered automated reporting pipelines in Python, slashing manual effort by 95%.",
+        ["AWS Glue"]
+      ).valid
+    ).toBe(true);
+  });
 
-    // Accept valid factual rewrite preserving metric
-    const validRewrite = verifyFactualPreservation(
-      orig,
-      "Engineered automated reporting pipelines in Python, slashing manual effort by 95%.",
-      ["AWS Glue"]
+  it("produces meaningfully different, factually verified optimizations across 3 realistic JD scenarios", async () => {
+    const deRes = await clientOptimizeResume({
+      jd_text: JD_DATA_ENGINEER,
+      latex_source: SAMPLE_LATEX_RESUME,
+    });
+    const biRes = await clientOptimizeResume({
+      jd_text: JD_BI_ANALYST,
+      latex_source: SAMPLE_LATEX_RESUME,
+    });
+    const baRes = await clientOptimizeResume({
+      jd_text: JD_BUSINESS_PRODUCT_ANALYST,
+      latex_source: SAMPLE_LATEX_RESUME,
+    });
+
+    // Verify meaningfully different tailored outputs
+    expect(deRes.optimized_latex).not.toBe(biRes.optimized_latex);
+    expect(biRes.optimized_latex).not.toBe(baRes.optimized_latex);
+    expect(deRes.improved_summary).toContain("Data Engineer");
+    expect(biRes.improved_summary).toContain("Business Intelligence Analyst");
+    expect(baRes.improved_summary).toContain("Product Analyst");
+
+    // Verify zero fabrication of missing skills (AWS Glue, Apache Airflow)
+    expect(deRes.optimized_latex).not.toContain("AWS Glue");
+    expect(deRes.optimized_latex).not.toContain("Airflow");
+
+    // Verify Quality Auditor approved and metrics improved or stayed valid
+    expect(deRes.factual_audit.passed).toBe(true);
+    expect(biRes.factual_audit.passed).toBe(true);
+    expect(baRes.factual_audit.passed).toBe(true);
+
+    expect(deRes.ats_after.jd_alignment_score).toBeGreaterThanOrEqual(
+      deRes.ats_before.jd_alignment_score
     );
-    expect(validRewrite.valid).toBe(true);
+    expect(biRes.ats_after.jd_alignment_score).toBeGreaterThanOrEqual(
+      biRes.ats_before.jd_alignment_score
+    );
+    expect(baRes.ats_after.jd_alignment_score).toBeGreaterThanOrEqual(
+      baRes.ats_before.jd_alignment_score
+    );
+
+    // Log real scenario scores for audit transparency
+    console.log("SCENARIO 1 (Data Engineer):", {
+      before: deRes.ats_before.jd_alignment_score,
+      after: deRes.ats_after.jd_alignment_score,
+      skillsMatch: deRes.ats_after.technical_skills_match,
+      mandatoryCov: deRes.ats_after.mandatory_qualification_coverage,
+      missing: deRes.keyword_analysis?.missing,
+    });
+    console.log("SCENARIO 2 (BI Analyst):", {
+      before: biRes.ats_before.jd_alignment_score,
+      after: biRes.ats_after.jd_alignment_score,
+      skillsMatch: biRes.ats_after.technical_skills_match,
+      mandatoryCov: biRes.ats_after.mandatory_qualification_coverage,
+      missing: biRes.keyword_analysis?.missing,
+    });
+    console.log("SCENARIO 3 (Business/Product Analyst):", {
+      before: baRes.ats_before.jd_alignment_score,
+      after: baRes.ats_after.jd_alignment_score,
+      skillsMatch: baRes.ats_after.technical_skills_match,
+      mandatoryCov: baRes.ats_after.mandatory_qualification_coverage,
+      missing: baRes.keyword_analysis?.missing,
+    });
   });
 
   it("validates LaTeX syntax and blocks shell escape", () => {

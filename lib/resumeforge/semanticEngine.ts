@@ -57,23 +57,33 @@ export function saveBYOKConfig(cfg: BYOKConfig): void {
  * Bridges equivalent industry terminology without fabricating unverified skills.
  */
 export const SKILL_ONTOLOGY: Record<string, string[]> = {
-  sql: ["microsoft sql server", "sql server", "postgresql", "mysql", "oracle", "t-sql", "stored procedures", "rdbms", "sql queries"],
-  "sql server": ["microsoft sql server", "t-sql", "ssis", "ssrs", "rdbms", "sql"],
+  sql: ["microsoft sql server", "sql server", "postgresql", "mysql", "oracle", "t-sql", "stored procedures", "rdbms", "sql queries", "query optimization"],
+  "sql server": ["microsoft sql server", "t-sql", "ssis", "ssrs", "rdbms", "sql", "stored procedures"],
+  "sql optimization": ["query optimization", "stored procedures", "sql queries", "joins"],
   postgresql: ["sql", "rdbms", "relational database"],
   mysql: ["sql", "rdbms", "relational database"],
   oracle: ["sql", "pl/sql", "rdbms"],
   etl: ["elt", "etl/elt", "data integration", "power query", "data extraction", "data transformation", "data loading", "batch processing", "pipelines"],
   "etl/elt": ["etl", "elt", "data integration", "power query", "batch processing"],
+  "data pipeline": ["etl", "etl workflows", "batch processing", "data integration", "automated data processing"],
+  "data warehousing": ["sql server", "snowflake", "data modeling", "centralized", "enterprise data systems"],
   "power bi": ["power bi service", "dax", "dashboards", "business intelligence", "bi", "kpi monitoring"],
+  "business intelligence": ["power bi", "tableau", "dashboards", "kpi", "reporting", "dax"],
   dax: ["power bi", "power query", "data modeling"],
   "power query": ["etl", "power bi", "data transformation", "data extraction"],
   "power automate": ["workflow automation", "microsoft power platform", "automated alerts"],
   python: ["pandas", "numpy", "scikit-learn", "automation", "scripting"],
   "scikit-learn": ["machine learning", "classification model", "predictive modeling"],
   "root cause analysis": ["incident investigation", "technical troubleshooting", "issue resolution", "data reconciliation", "discrepancies"],
-  "data validation": ["data quality", "data reconciliation", "quality checks", "inconsistencies"],
+  "data validation": ["data quality", "data reconciliation", "quality checks", "inconsistencies", "data reliability"],
+  "data quality": ["data validation", "quality checks", "data reliability", "inconsistencies", "data cleansing"],
   "a/b testing": ["hypothesis testing", "experimentation", "statistical analysis"],
+  "business analysis": ["enterprise business processes", "requirements", "process troubleshooting", "stakeholder coordination", "pmo", "governance"],
+  "requirements gathering": ["stakeholder coordination", "technical documentation", "business processes", "project tracking"],
+  "process improvement": ["workflow optimization", "reporting efficiency", "automation", "corrective actions"],
+  "kpi reporting": ["kpi monitoring", "delivery metrics", "reporting trackers", "dashboards"],
   "stakeholder coordination": ["stakeholder management", "cross-functional", "business stakeholders"],
+  "product analytics": ["kpi monitoring", "trend analysis", "user", "metrics", "risk analytics"],
 };
 
 export function getOntologySynonyms(term: string): string[] {
@@ -316,10 +326,16 @@ export async function rewriteWithBYOK(params: {
  */
 export function auditResumeOptimization(
   bulletDiffs: BulletDiff[],
-  missingSkills: string[]
+  missingSkills: string[],
+  parsedAfter?: ParsedResume,
+  jdAnalysis?: JDAnalysisResult
 ): FactualAuditResult {
   const flaggedClaims: string[] = [];
   const droppedMetrics: string[] = [];
+  const repeatedWarnings: string[] = [];
+  const stuffingWarnings: string[] = [];
+  const weakVerbWarnings: string[] = [];
+  const formattingIssues: string[] = [];
   const notes: string[] = [];
   let verifiedCount = 0;
 
@@ -338,17 +354,75 @@ export function auditResumeOptimization(
     }
   }
 
-  if (bulletDiffs.length === 0) {
+  if (parsedAfter) {
+    const allBullets = [
+      ...parsedAfter.experiences.flatMap((e) => e.bullets),
+      ...parsedAfter.projects.flatMap((p) => p.bullets),
+    ];
+
+    // Check repeated bullets
+    const seen = new Set<string>();
+    for (const b of allBullets) {
+      const norm = b.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 55);
+      if (norm && seen.has(norm)) {
+        repeatedWarnings.push(`Near-duplicate bullet detected: "${b.slice(0, 70)}..."`);
+      }
+      seen.add(norm);
+    }
+
+    // Check weak opening verbs
+    const weakOpeners = new Set(["helped", "assisted", "worked", "joined", "responsible"]);
+    for (const b of allBullets) {
+      const first = b.trim().split(/\s+/)[0]?.toLowerCase().replace(/[,.:;]/g, "") || "";
+      if (weakOpeners.has(first)) {
+        weakVerbWarnings.push(`Weak opening verb '${first}': "${b.slice(0, 70)}..."`);
+      }
+    }
+
+    // Check keyword stuffing in bullets
+    if (jdAnalysis) {
+      const bulletsJoined = allBullets.join(" ").toLowerCase();
+      for (const skill of jdAnalysis.technical_skills) {
+        const escaped = skill.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const count = (bulletsJoined.match(new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, "g")) || []).length;
+        if (count > 7) {
+          stuffingWarnings.push(`Term '${skill}' appears ${count} times across bullets.`);
+        }
+      }
+    }
+
+    // Formatting checks
+    if (!parsedAfter.personal_info.email) {
+      formattingIssues.push("Contact email missing or unreadable.");
+    }
+    if (parsedAfter.latex_metadata.has_two_columns) {
+      formattingIssues.push("Two-column LaTeX layout may affect legacy ATS reading order.");
+    }
+  }
+
+  const criticalPassed = flaggedClaims.length === 0 && droppedMetrics.length === 0;
+  const approvalStatus: "approved" | "needs_review" =
+    criticalPassed && repeatedWarnings.length === 0 ? "approved" : "needs_review";
+
+  if (bulletDiffs.length === 0 && criticalPassed) {
     notes.push("All original experience bullets were preserved verbatim; zero unsupported claims.");
-  } else if (flaggedClaims.length === 0 && droppedMetrics.length === 0) {
+  } else if (criticalPassed) {
     notes.push(`All ${verifiedCount} optimized bullet(s) traced to original resume evidence with metrics intact.`);
+  }
+  if (weakVerbWarnings.length > 0) {
+    notes.push(`${weakVerbWarnings.length} bullet(s) could use stronger action verbs.`);
   }
 
   return {
-    passed: flaggedClaims.length === 0 && droppedMetrics.length === 0,
+    passed: criticalPassed,
+    approval_status: approvalStatus,
     verified_bullets_count: verifiedCount,
     flagged_unsupported_claims: flaggedClaims,
     dropped_metrics: droppedMetrics,
+    repeated_content_warnings: repeatedWarnings,
+    keyword_stuffing_warnings: stuffingWarnings,
+    weak_verb_warnings: weakVerbWarnings,
+    formatting_issues: formattingIssues,
     notes,
   };
 }
