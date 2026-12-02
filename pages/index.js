@@ -68,7 +68,7 @@ export default function Home() {
   const metaTitle = `${PORTFOLIO_DATA.about.name} | Google Certified Data Analyst`;
   const metaDescription =
     "Full-cycle Data Analyst commanding 10M+ daily ETL pipelines down to executive Power BI dashboards. 95% reporting automation, 12% A/B testing cost reduction, and IDEMIA Spot & Shining Star Awardee.";
-  const siteUrl = "https://padmapiyush.github.io";
+  const siteUrl = "https://padmapiyush.in";
   const ogImageUrl = `${siteUrl}/og-image.png`;
 
   return (

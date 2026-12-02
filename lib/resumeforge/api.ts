@@ -31,7 +31,7 @@ let cachedBackendAvailable: boolean | null = null;
 async function isBackendAvailable(): Promise<boolean> {
   if (cachedBackendAvailable !== null) return cachedBackendAvailable;
 
-  // On static HTTPS production (e.g. padmapiyush.github.io) without a configured HTTPS API URL,
+  // On static HTTPS production (e.g. padmapiyush.in) without a configured HTTPS API URL,
   // immediately use the browser-native engine so there are zero mixed-content or localhost errors.
   if (
     typeof window !== "undefined" &&

@@ -4,7 +4,7 @@ Welcome to my personal portfolio repository! This repository contains the source
 
 ## Table of Contents
 
-- [Live Demo](https://padmapiyush.github.io)
+- [Live Demo](https://padmapiyush.in)
 - [Features](#features)
 - [Technologies Used](#technologies-used)
 - [Getting Started](#getting-started)
@@ -16,7 +16,7 @@ Welcome to my personal portfolio repository! This repository contains the source
 
 ## Live Demo
 
-Explore my portfolio live: [Padma Piyush Portfolio](https://padmapiyush.github.io/)
+Explore my portfolio live: [Padma Piyush Portfolio](https://padmapiyush.in/)
 
 ## Features
 
