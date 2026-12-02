@@ -70,6 +70,20 @@ export default function Home() {
     "Full-cycle Data Analyst commanding 10M+ daily ETL pipelines down to executive Power BI dashboards. 95% reporting automation, 12% A/B testing cost reduction, and IDEMIA Spot & Shining Star Awardee.";
   const siteUrl = "https://padmapiyush.in";
   const ogImageUrl = `${siteUrl}/og-image.png`;
+  const personJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Person",
+    name: PORTFOLIO_DATA.about.name,
+    url: siteUrl,
+    image: ogImageUrl,
+    jobTitle: PORTFOLIO_DATA.about.role,
+    worksFor: {
+      "@type": "Organization",
+      name: PORTFOLIO_DATA.about.currentCompany,
+    },
+    sameAs: [PORTFOLIO_DATA.contact.github, PORTFOLIO_DATA.contact.linkedin],
+    description: metaDescription,
+  };
 
   return (
     <>
@@ -102,6 +116,11 @@ export default function Home() {
           content="Data Analyst, Power BI, SQL, Python, Azure Data Factory, Databricks, PySpark, ETL, Tableau, A/B Testing, Dashboard Automation, IDEMIA, Padmapiyush Pathak"
         />
         <meta name="author" content="Padmapiyush Pathak" />
+
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(personJsonLd) }}
+        />
       </Head>
 
       <div className="min-h-screen bg-background text-foreground transition-colors duration-200">

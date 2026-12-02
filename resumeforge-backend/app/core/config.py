@@ -21,7 +21,10 @@ class Settings(BaseSettings):
     latex_compiler: str = os.getenv("LATEX_COMPILER", "auto")
     latex_timeout_seconds: int = int(os.getenv("LATEX_TIMEOUT_SECONDS", "30"))
     max_upload_size_mb: int = int(os.getenv("MAX_UPLOAD_SIZE_MB", "10"))
-    cors_origins: str = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
+    cors_origins: str = os.getenv(
+        "CORS_ORIGINS",
+        "https://padmapiyush.in,https://www.padmapiyush.in,http://localhost:3000,http://127.0.0.1:3000",
+    )
 
     @property
     def cors_origin_list(self) -> List[str]:

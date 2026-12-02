@@ -48,12 +48,12 @@ export function Hero() {
       </div>
 
       {/* Greeting & Name */}
-      <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight mb-1">
+      <p className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight mb-1">
         Hi 👋, I'm
-      </h1>
-      <h2 className="text-4xl sm:text-5xl md:text-6xl font-extrabold text-foreground tracking-tight leading-tight mb-3">
+      </p>
+      <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold text-foreground tracking-tight leading-tight mb-3">
         {about.name}
-      </h2>
+      </h1>
 
       {/* Role and Meta */}
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground mb-4">

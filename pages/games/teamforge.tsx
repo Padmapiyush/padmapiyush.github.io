@@ -28,6 +28,23 @@ export default function TeamForgePage() {
           content="Draft legends across Marvel, DC, Anime, Sports & more in a budget auction. Evaluate the ultimate squad with AI or tactical analysis!"
         />
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+        <link rel="canonical" href="https://padmapiyush.in/games/teamforge" />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content="https://padmapiyush.in/games/teamforge" />
+        <meta property="og:title" content="TeamForge: Build Your Team | Multiverse Squad Auction" />
+        <meta
+          property="og:description"
+          content="Draft legends across Marvel, DC, Anime, Sports & more in a budget auction. Evaluate the ultimate squad with AI or tactical analysis!"
+        />
+        <meta property="og:image" content="https://padmapiyush.in/og-image.png" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:url" content="https://padmapiyush.in/games/teamforge" />
+        <meta name="twitter:title" content="TeamForge: Build Your Team | Multiverse Squad Auction" />
+        <meta
+          name="twitter:description"
+          content="Draft legends across Marvel, DC, Anime, Sports & more in a budget auction. Evaluate the ultimate squad with AI or tactical analysis!"
+        />
+        <meta name="twitter:image" content="https://padmapiyush.in/og-image.png" />
       </Head>
       <TeamForgeApp onExit={handleExit} />
     </>

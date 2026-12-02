@@ -183,6 +183,23 @@ export default function ResumeForgePage() {
           name="description"
           content="AI-Powered ATS Resume Optimization & LaTeX-to-PDF Generator. Your Experience. Their Requirements. One Optimized Resume."
         />
+        <link rel="canonical" href="https://padmapiyush.in/resumeforge" />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content="https://padmapiyush.in/resumeforge" />
+        <meta property="og:title" content="ResumeForge AI | ATS Resume Optimization & LaTeX-to-PDF Generator" />
+        <meta
+          property="og:description"
+          content="AI-Powered ATS Resume Optimization & LaTeX-to-PDF Generator. Your Experience. Their Requirements. One Optimized Resume."
+        />
+        <meta property="og:image" content="https://padmapiyush.in/og-image.png" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:url" content="https://padmapiyush.in/resumeforge" />
+        <meta name="twitter:title" content="ResumeForge AI | ATS Resume Optimization & LaTeX-to-PDF Generator" />
+        <meta
+          name="twitter:description"
+          content="AI-Powered ATS Resume Optimization & LaTeX-to-PDF Generator. Your Experience. Their Requirements. One Optimized Resume."
+        />
+        <meta name="twitter:image" content="https://padmapiyush.in/og-image.png" />
       </Head>
 
       <div className="min-h-screen bg-background text-foreground">
