@@ -14,7 +14,6 @@ import {
 import { GithubIcon, LinkedinIcon } from "./Icons";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
-import { ImpactCalculator } from "./ImpactCalculator";
 import { PORTFOLIO_DATA } from "../data/portfolioData";
 
 export function Hero() {
@@ -169,9 +168,6 @@ export function Hero() {
           </Card>
         ))}
       </div>
-
-      {/* Interactive Automation Impact Calculator (Live Simulation Widget) */}
-      <ImpactCalculator />
 
       {/* About Me Section */}
       <div className="border-t border-border pt-8">
