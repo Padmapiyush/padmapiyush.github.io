@@ -234,13 +234,13 @@ export const PORTFOLIO_DATA = {
   ] as Experience[],
   projects: [
     {
-      id: "aligncv",
-      name: "AlignCV — LaTeX Resume ATS Optimizer & PDF Studio",
+      id: "linecv",
+      name: "LineCV — LaTeX Resume ATS Optimizer & PDF Studio",
       tagline: "AI-Powered ATS Analyzer, Gap Analysis Studio & Vector PDF Generator",
       category: "ai-apps",
       categoryLabel: "AI & Full-Stack Apps",
       description:
-        "Built and deployed AlignCV, a live web application that analyzes LaTeX resumes against target job descriptions, runs structured gap analysis, provides a line-by-line review with a Gemini AI copilot, and generates ATS-ready vector PDFs.",
+        "Built and deployed LineCV, a live web application that analyzes LaTeX resumes against target job descriptions, runs structured gap analysis, provides a line-by-line review with a Gemini AI copilot, and generates ATS-ready vector PDFs.",
       problem:
         "Job seekers using LaTeX resumes struggle to evaluate true ATS keyword alignment, identify missing role requirements without fabricating skills, and iterate cleanly without breaking TeX layouts.",
       solution:
@@ -254,7 +254,7 @@ export const PORTFOLIO_DATA = {
       highlights: [
         "Built a live LaTeX resume ATS analyzer and gap analysis studio that maps resume evidence against job description requirements.",
         "Integrated a Gemini AI copilot and line-by-line review workflow so users can inspect and approve targeted refinements.",
-        "Implemented a vector PDF generator producing clean, ATS-parseable resumes tailored to any job description, live at aligncv.ai.studio."
+        "Implemented a vector PDF generator producing clean, ATS-parseable resumes tailored to any job description, live at linecv.ai.studio."
       ],
       skills: [
         "React",
@@ -266,7 +266,7 @@ export const PORTFOLIO_DATA = {
         "Vector PDF",
         "Tailwind CSS"
       ],
-      link: "https://aligncv.ai.studio",
+      link: "https://linecv.ai.studio",
       architectureBadge: "Live AI Studio App",
     },
     {
