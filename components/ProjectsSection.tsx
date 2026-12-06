@@ -19,7 +19,7 @@ import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { PORTFOLIO_DATA, Project } from "../data/portfolioData";
 
-type CategoryFilter = "all" | "bi" | "cloud-lakehouse" | "ab-testing" | "streaming";
+type CategoryFilter = "all" | "ai-apps" | "bi" | "cloud-lakehouse" | "ab-testing" | "streaming";
 
 export function ProjectsSection() {
   const [selectedCategory, setSelectedCategory] = React.useState<CategoryFilter>("all");
@@ -38,6 +38,11 @@ export function ProjectsSection() {
 
   const filterTabs: { id: CategoryFilter; label: string; count: number }[] = [
     { id: "all", label: "All Projects", count: projects.length },
+    {
+      id: "ai-apps",
+      label: "AI & Full-Stack Apps",
+      count: projects.filter((p) => p.category === "ai-apps").length,
+    },
     {
       id: "bi",
       label: "Power BI & Dashboards",
@@ -329,7 +334,9 @@ function ProjectCard({
       {project.pipelineFlow && project.pipelineFlow.length > 0 && (
         <div className="mb-4 p-3 rounded-md bg-secondary/40 border border-border/80">
           <div className="text-[11px] font-mono uppercase tracking-wider text-accent font-semibold mb-2">
-            End-to-End Data Pipeline Architecture
+            {project.category === "ai-apps"
+              ? "Application & AI Workflow Architecture"
+              : "End-to-End Data Pipeline Architecture"}
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs font-mono">
             {project.pipelineFlow.map((step, idx) => (

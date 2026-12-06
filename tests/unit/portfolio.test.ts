@@ -59,7 +59,12 @@ describe("Portfolio Data Integrity & Structure", () => {
   });
 
   it("preserves all featured engineering projects with category tags and pipeline flows", () => {
-    expect(PORTFOLIO_DATA.projects.length).toBe(4);
+    expect(PORTFOLIO_DATA.projects.length).toBe(5);
+
+    const aligncv = PORTFOLIO_DATA.projects[0];
+    expect(aligncv.id).toBe("aligncv");
+    expect(aligncv.category).toBe("ai-apps");
+    expect(aligncv.link).toBe("https://aligncv.ai.studio");
 
     const churn = PORTFOLIO_DATA.projects.find((p) => p.id === "customer-churn");
     expect(churn).toBeDefined();
