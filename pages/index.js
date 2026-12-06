@@ -8,7 +8,6 @@ import { ProjectsSection } from "../components/ProjectsSection";
 import { AwardsTestimonialsSection } from "../components/AwardsTestimonialsSection";
 import { SkillsSection } from "../components/SkillsSection";
 import { EducationCertificationsSection } from "../components/EducationCertificationsSection";
-import { ResumeCreationSection } from "../components/ResumeCreationSection";
 import { ArcadeSection } from "../components/ArcadeSection";
 import { ContactSection } from "../components/ContactSection";
 import { Footer } from "../components/Footer";
@@ -26,7 +25,6 @@ export default function Home() {
   const awardsRef = React.useRef(null);
   const skillsRef = React.useRef(null);
   const educationRef = React.useRef(null);
-  const resumeCreationRef = React.useRef(null);
   const arcadeRef = React.useRef(null);
   const contactRef = React.useRef(null);
 
@@ -38,7 +36,6 @@ export default function Home() {
       "awards",
       "skills",
       "education",
-      "resume-creation",
       "arcade",
       "contact",
     ];
@@ -149,9 +146,6 @@ export default function Home() {
             <div id="education" ref={educationRef}>
               <EducationCertificationsSection />
             </div>
-            <div id="resume-creation" ref={resumeCreationRef}>
-              <ResumeCreationSection />
-            </div>
             <div id="arcade" ref={arcadeRef}>
               <ArcadeSection />
             </div>
@@ -186,9 +180,6 @@ export default function Home() {
             </div>
             <div id="education_mobile" ref={educationRef}>
               <EducationCertificationsSection />
-            </div>
-            <div id="resume-creation_mobile" ref={resumeCreationRef}>
-              <ResumeCreationSection />
             </div>
             <div id="arcade_mobile" ref={arcadeRef}>
               <ArcadeSection />
